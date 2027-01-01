@@ -150,7 +150,7 @@ function buildGround(t: Track, index: TrackIndex): MeshData[] {
         b.vertex(r.x + x, r.y + dys[k], r.z + z, x / uv, z / uv, shade(k, a))
       })
     }
-    b.grid(base, SIDES + 1, radii.length)
+    b.grid(base, SIDES + 1, radii.length, true)
   }
   const radii = Array.from({ length: 9 }, (_, k) => lerp(ROUNDABOUT.island - 0.2, ROUNDABOUT.outer, k / 8))
   ring(road, radii, radii.map(() => 0.008), 4, (k, a) => clamp(0.9 - (k > 2 && k < 6 ? 0.07 : 0) + noise2(a * 8, k) * 0.04, 0, 1))

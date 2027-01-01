@@ -1,0 +1,8 @@
+{
+  "gas": ["KeyW", "ArrowUp"], "brake": ["KeyS", "ArrowDown"],
+  "left": ["KeyA", "ArrowLeft"], "right": ["KeyD", "ArrowRight"],
+  "handbrake": ["Space"], "gearUp": ["KeyX"], "gearDown": ["KeyZ"], "automatic": ["KeyG"],
+  "cruise": ["KeyN"], "signalLeft": ["KeyQ"], "signalRight": ["KeyE"], "lights": ["KeyL"],
+  "engine": ["KeyI"], "camera": ["KeyC"], "view1": ["Digit1"], "view2": ["Digit2"],
+  "reset": ["KeyR"], "pause": ["Escape"], "debug": ["F3"]
+}
