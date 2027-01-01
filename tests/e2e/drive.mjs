@@ -14,7 +14,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) problems.push(name)
 }
 try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const page = await browser.newPage({ viewport: { width: 800, height: 450 } })
   page.on('console', (m) => {
     // Avisos del controlador gráfico por software al hacer capturas: no son del juego.
     if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) problems.push(`consola: ${m.text()}`)
@@ -79,6 +79,7 @@ try {
   await page.keyboard.press('x')
   await hold(['w'], 1)
   check('cambio manual con X', (await read()).gear === 2)
+  await hold(['s'], 1.2) // a más velocidad, la protección del motor no deja reducir
   await page.keyboard.press('z')
   await hold([], 0.5)
   check('reduce con Z', (await read()).gear === 1)
