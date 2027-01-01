@@ -1,0 +1,31 @@
+{
+  "compacto": {
+    "label": "Compacto",
+    "mass": 1300,
+    "length": 4.1, "width": 1.8, "height": 1.5,
+    "wheelbase": 2.55, "track": 1.52, "wheelRadius": 0.31, "wheelInertia": 1.1,
+    "frontWeight": 0.6, "comHeight": 0.53,
+    "inertia": { "pitch": 1750, "yaw": 1950, "roll": 480 },
+    "drive": "front",
+    "engine": {
+      "idleRpm": 850, "redlineRpm": 6200, "inertia": 0.14,
+      "torqueCurve": [[0, 70], [1000, 115], [1500, 160], [2000, 188], [3500, 188], [4500, 168], [5500, 140.5], [6000, 122], [6500, 90]],
+      "torqueScale": 1,
+      "frictionBase": 20, "frictionPerKrpm": 7
+    },
+    "gearbox": {
+      "ratios": [3.73, 2.05, 1.36, 1.03, 0.82, 0.68], "reverse": 3.55, "final": 4.06,
+      "efficiency": 0.92, "shiftTime": 0.32, "clutchTorque": 300
+    },
+    "brakes": { "maxTorque": 5600, "frontBias": 0.78, "handbrakeTorque": 1900 },
+    "steering": { "maxAngleDeg": 35, "ratio": 15, "lateralLimit": 7, "inRate": 1.5, "returnRate": 2.3 },
+    "suspension": {
+      "restLength": 0.3, "bumpTravel": 0.09, "frontHz": 1.3, "rearHz": 1.35,
+      "compressionDamping": 0.3, "reboundDamping": 0.5,
+      "frontAntiRoll": 11000, "rearAntiRoll": 6500
+    },
+    "tyre": { "grip": 1.08, "longStiffness": 26, "latStiffness": 20, "loadSensitivity": 0.06, "rolling": 0.012 },
+    "aero": { "cdA": 0.66 },
+    "aids": { "abs": true, "traction": true, "stability": true, "autoHold": true }
+  }
+}
