@@ -208,15 +208,15 @@ export function slateTexture(): THREE.CanvasTexture {
   return finish(c, true)
 }
 
-/** Silueta de árbol con transparencia: 0 abeto, 1 frondosa. */
+/** Silueta de árbol con transparencia: 0 abeto, 1 frondosa suelta, 2 frondosa de bosque, con copa casi hasta el suelo. */
 export function treeTexture(kind: number): THREE.CanvasTexture {
   const W = 512, H = 1024
   const [c, g] = canvasOf(W, H)
   const rnd = makeRandom(200 + kind)
   g.fillStyle = '#3c3025'
-  g.fillRect(W / 2 - 13, H * (kind ? 0.5 : 0.3), 26, H)
+  g.fillRect(W / 2 - (kind === 2 ? 8 : 13), H * (kind ? 0.5 : 0.3), kind === 2 ? 16 : 26, H)
   const leaf = (x: number, y: number, r: number, light: number) => {
-    const base = kind ? [74, 96, 42] : [38, 62, 42]
+    const base = kind === 2 ? [88, 108, 52] : kind ? [74, 96, 42] : [38, 62, 42]
     g.fillStyle = `rgb(${base.map((v) => v * light).join(',')})`
     g.beginPath()
     g.ellipse(x, y, r, r * (kind ? 0.75 : 0.34), (rnd() - 0.5) * 1.4, 0, 6.29)
@@ -231,11 +231,16 @@ export function treeTexture(kind: number): THREE.CanvasTexture {
       leaf(W / 2 + q * half, 24 + t * (H - 130) + Math.abs(q) * 26, 5 + rnd() * 11, 0.5 + rnd() * 0.75 - Math.abs(q) * 0.05)
     }
   } else {
-    const blobs = Array.from({ length: 34 }, () => {
+    const blobs = Array.from({ length: kind === 2 ? 70 : 34 }, () => {
+      if (kind === 2) {
+        // Copa ovalada e irregular: más ancha a media altura y con huecos abajo.
+        const t = rnd(), half = W * 0.37 * Math.sin(Math.PI * (0.14 + 0.78 * t)) ** 0.8
+        return [W / 2 + (rnd() * 2 - 1) * half, H * (0.07 + 0.82 * t), W * (0.06 + rnd() * 0.075)]
+      }
       const a = rnd() * 6.28, r = Math.sqrt(rnd())
       return [W / 2 + Math.cos(a) * r * W * 0.33, H * 0.45 + Math.sin(a) * r * H * 0.33, W * (0.08 + rnd() * 0.09)]
     })
-    for (let k = 0; k < 15000; k++) {
+    for (let k = 0; k < (kind === 2 ? 24000 : 15000); k++) {
       const [bx, by, br] = blobs[(rnd() * blobs.length) | 0]
       const a = rnd() * 6.28, r = Math.sqrt(rnd()) * br
       const dy = Math.sin(a) * r

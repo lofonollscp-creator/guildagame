@@ -24,7 +24,7 @@ export class CameraRig {
   private fwd = new THREE.Vector3()
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.08, 9000)
+    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.08, 12000)
   }
 
   toggle(): void { this.set(this.view === 'interior' ? 'seguimiento' : 'interior') }

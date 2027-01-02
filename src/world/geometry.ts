@@ -14,7 +14,8 @@ export interface MeshData {
   colors: Float32Array
   indices: Uint32Array
 }
-export interface House { x: number; y: number; z: number; heading: number; front: number; depth: number; height: number; roof: number; style: number }
+/** `plinth`: cuánto baja el zócalo, para laderas. */
+export interface House { x: number; y: number; z: number; heading: number; front: number; depth: number; height: number; roof: number; style: number; plinth?: number }
 export interface Rail { x: number; y: number; z: number; heading: number; grade: number; length: number }
 export interface Tree { x: number; y: number; z: number; height: number; kind: number; turn: number; solid: boolean }
 export interface Spot { x: number; y: number; z: number; heading: number }
@@ -34,7 +35,7 @@ export interface WorldData {
   start: Spot
 }
 
-class MeshBuilder {
+export class MeshBuilder {
   private p: number[] = []
   private u: number[] = []
   private c: number[] = []
@@ -104,7 +105,7 @@ const ROAD_COLS = 15
 export const SHOULDER = 1
 export const SIDEWALK = { width: 1.3, height: 0.12 }
 
-function roadShade(p: TrackPoint, right: number): number {
+export function roadShade(p: TrackPoint, right: number): number {
   // Rodadas más oscuras y pulidas, centro del carril con goteo, y parches grandes.
   const lane = Math.abs(Math.abs(right) - p.width / 4)
   const rut = Math.exp(-(((lane - 0.78) / 0.28) ** 2)) * 0.1

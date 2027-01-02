@@ -1,6 +1,6 @@
 # Normas del proyecto
 
-Juego de conducción en el navegador a escala real. Estado: **fase 1** (coche en pista de pruebas).
+Juego de conducción en el navegador a escala real. Estado: **fase 2** (1 km real en Pont de Rei, con datos de los dos países).
 No se empieza una fase sin el visto bueno de la anterior.
 
 ## Comandos
@@ -11,6 +11,7 @@ No se empieza una fase sin el visto bueno de la anterior.
 | `npm run dev` | Juego en local, con recarga |
 | `npm test` | Pruebas de lógica y de física (sin navegador) |
 | `npm run build` | Comprueba tipos y compila en `dist/` |
+| `python tools/build.py` | Regenera `public/mundo/` con los datos de `data/raw/`; `--descargar` los baja antes (dependencias en `tools/requirements.txt`) |
 | `npm run test:e2e` | Conduce el juego compilado en un navegador y guarda capturas en `test-results/` |
 
 `BASE_PATH` cambia la ruta donde se publica (por defecto `/guildagame/`).
@@ -24,11 +25,15 @@ No se empieza una fase sin el visto bueno de la anterior.
 - Consulta los tipos de `node_modules` antes de usar Three.js o Rapier; no escribas su API de memoria.
 - Ningún recurso sin licencia conocida. Se anota en `CREDITS.md` al añadirlo.
 - Nada de archivos, nombres ni logotipos de otros juegos ni de marcas de coches.
+- Lo derivado de OpenStreetMap (ODbL) va en archivos aparte y se cita en pantalla. Nunca imágenes de Google ni Apple.
+- Las señales siguen el reglamento y la letra de su país (`tools/06_signs.py`). La letra francesa no es redistribuible: no entra en git.
 - No se inventa geografía: si falta un dato, valor por defecto documentado.
 
 ## Convenciones
 
 - Ejes: `+X` este, `+Y` arriba, `-Z` norte. El coche mira a `-Z` en sus ejes locales.
+- Mapa: EPSG:25831, origen local en la frontera (`tools/common.py`), corregido el factor de escala. `s` crece hacia Aran.
+- Los archivos de `public/mundo/` y `src/world/extents.json` se generan: no se editan a mano. Las correcciones van en `data/overrides.json`.
 - El origen del coche está en el suelo, en el centro de la batalla.
 - Giro positivo = izquierda.
 - Física: pasos fijos de 60 Hz, cada uno con 4 subpasos de Rapier; la transmisión y la rueda

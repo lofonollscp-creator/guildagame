@@ -1,13 +1,13 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { makeRandom } from '../core/math'
-import type { House, MeshData, WorldData } from './geometry'
+import type { House, MeshData, Tree, WorldData } from './geometry'
 import { ROUNDABOUT } from './track'
 import {
   asphaltTextures, facadeTexture, grassTextures, gravelTextures, numberTexture, pavingTextures, slateTexture, treeTexture,
 } from './textures'
 
-function toGeometry(m: MeshData): THREE.BufferGeometry {
+export function toGeometry(m: MeshData): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(m.positions, 3))
   g.setAttribute('uv', new THREE.BufferAttribute(m.uvs, 2))
@@ -18,7 +18,7 @@ function toGeometry(m: MeshData): THREE.BufferGeometry {
 }
 
 const dummy = new THREE.Object3D()
-function instances(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], n: number, place: (o: THREE.Object3D, i: number) => void, shadow = true) {
+export function instances(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], n: number, place: (o: THREE.Object3D, i: number) => void, shadow = true) {
   const mesh = new THREE.InstancedMesh(geo, mat, n)
   for (let i = 0; i < n; i++) {
     dummy.position.set(0, 0, 0)
@@ -35,7 +35,7 @@ function instances(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Materi
 }
 
 /** Perfil de bionda extruido a lo largo de X. */
-function railGeometry(): THREE.BufferGeometry {
+export function railGeometry(): THREE.BufferGeometry {
   const prof: [number, number][] = [[0, 0.42], [0.045, 0.46], [0.045, 0.52], [0, 0.56], [0, 0.6], [0.045, 0.64], [0.045, 0.7], [0, 0.74]]
   const pos: number[] = [], idx: number[] = []
   for (const x of [-0.5, 0.5]) for (const [d, y] of prof) pos.push(x, y, d)
@@ -77,8 +77,8 @@ function houseGeometries(houses: House[]) {
         ? [[f, H, d], [f, H, -d], [f, H + h.roof, 0]]
         : [[-f, H, -d], [-f, H, d], [-f, H + h.roof, 0]], [[0, 0], [0.1, 0], [0.05, 0.6]]))
     }
-    const base = new THREE.BoxGeometry(h.front + 0.06, 1.5, h.depth + 0.06)
-    add(bases, base.translate(0, 0.25, 0))
+    const base = new THREE.BoxGeometry(h.front + 0.06, 1.5 + (h.plinth ?? 0), h.depth + 0.06)
+    add(bases, base.translate(0, 0.25 - (h.plinth ?? 0) / 2, 0))
     const e = 0.45, drop = (e / d) * h.roof, slope = Math.hypot(d + e, h.roof + drop)
     for (const s of [1, -1]) {
       const g = new THREE.BoxGeometry(h.front + 0.1, 0.12, slope)
@@ -99,7 +99,64 @@ function houseGeometries(houses: House[]) {
   return { walls, roofs, doors, bases }
 }
 
-/** Dibuja el mundo. Devuelve las mallas de los conos, que siguen a la física. */
+/** Casas fundidas por material. */
+export function addHouses(scene: THREE.Scene, houses: House[]): void {
+  const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
+  const hg = houseGeometries(houses)
+  const addMerged = (list: THREE.BufferGeometry[], mat: THREE.Material) => {
+    if (!list.length) return
+    const mesh = new THREE.Mesh(mergeGeometries(list), mat)
+    mesh.castShadow = mesh.receiveShadow = true
+    scene.add(mesh)
+  }
+  hg.walls.forEach((w, i) => addMerged(w, std({ map: facadeTexture(i), roughness: 0.95 })))
+  addMerged(hg.roofs, std({ map: slateTexture(), roughness: 0.7 }))
+  addMerged(hg.doors, std({ color: 0x4a3626, roughness: 0.75 }))
+  addMerged(hg.bases, std({ color: 0x7d766b, roughness: 1 }))
+}
+
+/** Árboles: tres planos cruzados con las normales hacia arriba, para que no se vean como cartones. */
+export function addTrees(scene: THREE.Scene, trees: Tree[], forest?: (t: Tree, c: THREE.Color) => void): void {
+  const planes = [0, 1, 2].map((k) => new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY((k * Math.PI) / 3))
+  const treeGeo = mergeGeometries(planes)
+  const nAttr = treeGeo.attributes.normal as THREE.BufferAttribute, pAttr = treeGeo.attributes.position
+  const v = new THREE.Vector3()
+  for (let i = 0; i < nAttr.count; i++) {
+    v.set(pAttr.getX(i) * 1.4, 0.75, pAttr.getZ(i) * 1.4).normalize()
+    nAttr.setXYZ(i, v.x, v.y, v.z)
+  }
+  for (const kind of [0, 1]) {
+    const list = trees.filter((t) => t.kind === kind)
+    if (!list.length) continue
+    const map = treeTexture(kind && forest ? 2 : kind)
+    const mat = new THREE.MeshStandardMaterial({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.9 })
+    // Three.js invierte la normal en la cara trasera; aquí dejaría medio árbol en negro.
+    mat.onBeforeCompile = (sh) => {
+      // Y sin brillo: con las normales inventadas, a contraluz el borde de la copa saldría blanco.
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3( 0.0 );')
+    }
+    const mesh = instances(treeGeo, mat, list.length, (o, i) => {
+      const t = list[i]
+      o.position.set(t.x, t.y, t.z)
+      o.rotation.y = t.turn
+      // En el bosque real la altura es la medida; la copa, proporcionada, con un mínimo para los arbustos.
+      const w = forest && kind ? 1.6 + t.height * (0.48 + ((i * 7) % 10) * 0.022) : t.height * (kind ? 0.62 : 0.46)
+      o.scale.set(w, t.height * (kind ? (forest ? 1.07 : 0.9) : 1.2), w)
+    })
+    const rnd = makeRandom(300 + kind), c = new THREE.Color()
+    list.forEach((t, i) => {
+      const l = 0.78 + rnd() * 0.4
+      if (forest) forest(t, c)
+      else c.setRGB(l * (1 + (kind ? rnd() * 0.35 : 0)), l, l * 0.92)
+      mesh.setColorAt(i, c)
+    })
+    scene.add(mesh)
+  }
+}
+
+/** Dibuja la pista de pruebas. Devuelve las mallas de los conos, que siguen a la física. */
 export function buildScenery(scene: THREE.Scene, data: WorldData): { cones: THREE.InstancedMesh } {
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o)
   const nrm = (k: number) => new THREE.Vector2(k, k)
@@ -137,50 +194,8 @@ export function buildScenery(scene: THREE.Scene, data: WorldData): { cones: THRE
     scene.add(m)
   }
 
-  // Casas.
-  const hg = houseGeometries(data.houses)
-  const addMerged = (list: THREE.BufferGeometry[], mat: THREE.Material) => {
-    if (!list.length) return
-    const mesh = new THREE.Mesh(mergeGeometries(list), mat)
-    mesh.castShadow = mesh.receiveShadow = true
-    scene.add(mesh)
-  }
-  hg.walls.forEach((w, i) => addMerged(w, std({ map: facadeTexture(i), roughness: 0.95 })))
-  addMerged(hg.roofs, std({ map: slateTexture(), roughness: 0.7 }))
-  addMerged(hg.doors, std({ color: 0x4a3626, roughness: 0.75 }))
-  addMerged(hg.bases, std({ color: 0x7d766b, roughness: 1 }))
-
-  // Árboles: tres planos cruzados con las normales hacia arriba, para que no se vean como cartones.
-  const planes = [0, 1, 2].map((k) => new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0).rotateY((k * Math.PI) / 3))
-  const treeGeo = mergeGeometries(planes)
-  const nAttr = treeGeo.attributes.normal as THREE.BufferAttribute, pAttr = treeGeo.attributes.position
-  const v = new THREE.Vector3()
-  for (let i = 0; i < nAttr.count; i++) {
-    v.set(pAttr.getX(i) * 1.4, 0.75, pAttr.getZ(i) * 1.4).normalize()
-    nAttr.setXYZ(i, v.x, v.y, v.z)
-  }
-  for (const kind of [0, 1]) {
-    const list = data.trees.filter((t) => t.kind === kind)
-    const map = treeTexture(kind)
-    const mat = std({ map, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.9 })
-    // Three.js invierte la normal en la cara trasera; aquí dejaría medio árbol en negro.
-    mat.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );')
-    }
-    const mesh = instances(treeGeo, mat, list.length, (o, i) => {
-      const t = list[i]
-      o.position.set(t.x, t.y, t.z)
-      o.rotation.y = t.turn
-      o.scale.set(t.height * (kind ? 0.62 : 0.46), t.height * (kind ? 0.9 : 1.2), t.height * (kind ? 0.62 : 0.46))
-    })
-    const rnd = makeRandom(300 + kind), c = new THREE.Color()
-    list.forEach((_, i) => {
-      const l = 0.78 + rnd() * 0.4
-      c.setRGB(l * (1 + (kind ? rnd() * 0.35 : 0)), l, l * 0.92)
-      mesh.setColorAt(i, c)
-    })
-    scene.add(mesh)
-  }
+  addHouses(scene, data.houses)
+  addTrees(scene, data.trees)
 
   // Biondas y postes.
   const steel = std({ color: 0x9ea3a6, metalness: 0.75, roughness: 0.45, side: THREE.DoubleSide })

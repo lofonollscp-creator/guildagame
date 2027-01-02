@@ -12,21 +12,20 @@ import { CameraRig } from './view/cameras'
 import { buildExterior } from './view/carExterior'
 import { Interior } from './view/interior'
 import { RearMirror } from './view/mirror'
-import { buildColliders } from './world/colliders'
-import { buildWorldData } from './world/geometry'
-import { buildScenery } from './world/scenery'
 import { Environment } from './world/sky'
-import { laneOffset, offsetPoint, pointAt, yawOf } from './world/track'
+import { pointAt } from './world/track'
+import { loadWorld } from './world/worlds'
 
 document.title = config.name
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const ui = document.querySelector<HTMLElement>('#ui')!
-const hud = new Hud(ui, config.name)
+const query = new URLSearchParams(location.search)
+const hud = new Hud(ui, config.name, query)
 
 async function start() {
   // Deja pintar el aviso de carga antes del trabajo pesado.
   await new Promise((r) => setTimeout(r, 30))
-  await RAPIER.init()
+  const [world] = await Promise.all([loadWorld(query), RAPIER.init()])
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.AgXToneMapping
@@ -38,14 +37,13 @@ async function start() {
   let resolution = Math.min(devicePixelRatio, 1.5)
 
   const scene = new THREE.Scene()
-  const environment = new Environment(scene, renderer)
-  const world = buildWorldData()
-  const { cones: coneMesh } = buildScenery(scene, world)
+  const environment = new Environment(scene, renderer, !world.real)
+  const { cones: coneMesh, time: waterTime } = await world.scenery(scene)
 
   const spec = loadSpec()
   let cones: RAPIER.RigidBody[] = []
-  const sim = new Simulation(spec, { ...world.start, yaw: yawOf(world.start.heading) }, (w, surfaces) => {
-    cones = buildColliders(w, world, surfaces)
+  const sim = new Simulation(spec, world.start, (w, surfaces) => {
+    cones = world.colliders(w, surfaces)
   })
   const { car, driver } = sim
 
@@ -74,6 +72,8 @@ async function start() {
     interior.mirrorGlass.visible = inside
   }
 
+  const m4 = new THREE.Matrix4(), cq = new THREE.Quaternion(), cv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
+  const fwd = new THREE.Vector3()
   let paused = true, started = false, lights = false
   let signal: -1 | 0 | 1 = 0, signalTurned = false
   const setPaused = (p: boolean) => {
@@ -81,11 +81,13 @@ async function start() {
     if (started) hud.showPause(p)
     if (p && document.pointerLockElement) document.exitPointerLock()
   }
-  /** Vuelve al carril derecho en el punto más cercano de la pista. */
+  /** Vuelve al carril derecho en el punto más cercano, en el sentido en que iba el coche. */
   const recolocate = (at?: number) => {
     const p = car.body.translation()
-    const near = at === undefined ? world.index.nearest(p.x, p.z, 400)?.point ?? world.track.points[0] : pointAt(world.track, at)
-    car.reset({ ...offsetPoint(near, laneOffset(world.track, near)), yaw: yawOf(near.heading), pitch: Math.atan(near.grade) })
+    const near = at === undefined ? world.index.nearest(p.x, p.z, 400)?.point ?? world.road.points[0] : pointAt(world.road, at)
+    const nose = fwd.set(0, 0, -1).applyQuaternion(cq.copy(car.body.rotation()))
+    const along = nose.x * Math.cos(near.heading) - nose.z * Math.sin(near.heading)
+    car.reset(world.lane(near, at === undefined && along < 0))
     driver.reset()
     input.centre()
     rig.snap()
@@ -177,8 +179,6 @@ async function start() {
 
   const wheelX = [-1, 1, -1, 1].map((k) => (k * spec.track) / 2)
   const wheelZ = [-1, -1, 1, 1].map((k) => (k * spec.wheelbase) / 2)
-  const m4 = new THREE.Matrix4(), cq = new THREE.Quaternion(), cv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
-  const fwd = new THREE.Vector3()
   const gearName = () => {
     const g = car.gearbox
     if (g.gear < 0) return 'R'
@@ -221,9 +221,10 @@ async function start() {
     })
     cones.forEach((b, i) => {
       const p = b.translation(), q = b.rotation()
-      coneMesh.setMatrixAt(i, m4.compose(cv.set(p.x, p.y, p.z), cq.set(q.x, q.y, q.z, q.w), one))
+      coneMesh?.setMatrixAt(i, m4.compose(cv.set(p.x, p.y, p.z), cq.set(q.x, q.y, q.z, q.w), one))
     })
-    coneMesh.instanceMatrix.needsUpdate = true
+    if (coneMesh) coneMesh.instanceMatrix.needsUpdate = true
+    if (waterTime) waterTime.value = now % 1000
 
     const blink = now % 0.72 < 0.38
     const left = signal === 1 && blink, right = signal === -1 && blink
@@ -284,10 +285,10 @@ async function start() {
   hud.ready()
 
   // Ganchos para las pruebas automáticas en navegador.
-  if (new URLSearchParams(location.search).has('prueba')) {
+  if (query.has('prueba')) {
     Object.assign(window, {
       __juego: {
-        car, sim, driver, world, rig, mirror, recolocate, applyView,
+        scene, car, sim, driver, world, rig, mirror, recolocate, applyView,
         /** Avanza la física sin dibujar, con la entrada que haya en ese momento. */
         advance: (seconds: number) => {
           for (let i = Math.round(seconds / TICK); i > 0; i--) { input.poll(sim.input, TICK, performance.now() / 1000); tick() }

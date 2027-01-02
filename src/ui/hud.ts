@@ -22,7 +22,7 @@ export class Hud {
   private hint: HTMLElement
   private last = ''
 
-  constructor(root: HTMLElement, name: string) {
+  constructor(root: HTMLElement, name: string, query: URLSearchParams) {
     this.box = el('div', 'hud', root)
     this.speed = el('span', 'hud-speed', this.box)
     el('span', 'hud-unit', this.box, t('hud.kmh'))
@@ -33,6 +33,15 @@ export class Hud {
     const card = el('div', 'card', this.overlay)
     el('h1', '', card, name)
     this.title = el('p', 'lead', card, t('loading'))
+    // Elegir sitio recarga la página; el clic no debe contar como «empezar».
+    const places = el('nav', 'places', card)
+    const here = query.get('mundo') === 'pista' ? 'track' : query.get('sentido') === 'francia' ? 'france' : 'aran'
+    for (const [id, search] of [['aran', '?'], ['france', '?sentido=francia'], ['track', '?mundo=pista']] as const) {
+      const a = el('a', id === here ? 'on' : '', places, t(`place.${id}`)) as HTMLAnchorElement
+      a.href = search
+      if (id === here) a.setAttribute('aria-current', 'page')
+      a.addEventListener('click', (e) => e.stopPropagation())
+    }
     const table = el('table', '', card)
     const head = el('tr', '', table)
     for (const h of [t('help.title'), t('help.keyboard'), t('help.pad')]) el('th', '', head, h)
@@ -41,6 +50,16 @@ export class Hud {
       for (const c of t(`help.${k}`).split('|')) el('td', '', row, c)
     }
     this.hint = el('p', 'hint', card)
+    if (here !== 'track') {
+      const credits = el('p', 'credits', card, `${t('credits.data')} `)
+      for (const [key, href] of [['osm', 'https://www.openstreetmap.org/copyright'], ['ign', 'https://geoservices.ign.fr'], ['icgc', 'https://www.icgc.cat'], ['ignes', 'https://www.ign.es']]) {
+        const a = el('a', '', credits, t(`credits.${key}`)) as HTMLAnchorElement
+        a.href = href
+        a.target = '_blank'
+        a.rel = 'noopener'
+        a.addEventListener('click', (e) => e.stopPropagation())
+      }
+    }
   }
 
   ready(): void { this.title.textContent = t('help.start') }
