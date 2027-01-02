@@ -1,0 +1,9 @@
+{
+  "nota": "Carreteras más nuevas que el vuelo LiDAR: el relieve aún trae el monte sin excavar. Puntos de paso [x, z, altura], en metros del mapa (altura = altitud − 580). SUPUESTOS: no hay perfil publicado; se calculan para que los puentes de OpenStreetMap salven el relieve con un 7 % de pendiente como mucho.",
+  "perfiles": [
+    {
+      "nombre": "Variante de Saint-Béat, N 125",
+      "puntos": [[-2804, -6024, -72.2], [-2445, -5662, -44.5], [-2224, -5437, -40.5], [-2043, -5107, -47.5], [-2029, -5012, -50.5], [-2026, -4692, -53.5], [-2012, -4553, -53.8]]
+    }
+  ]
+}

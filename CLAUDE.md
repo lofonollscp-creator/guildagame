@@ -1,6 +1,6 @@
 # Normas del proyecto
 
-Juego de conducción en el navegador a escala real. Estado: **fase 2** (1 km real en Pont de Rei, con datos de los dos países).
+Juego de conducción en el navegador a escala real. Estado: **mapa completo en revisión** (732 km², de Gourdan-Polignan a Baqueira).
 No se empieza una fase sin el visto bueno de la anterior.
 
 ## Comandos
@@ -11,7 +11,9 @@ No se empieza una fase sin el visto bueno de la anterior.
 | `npm run dev` | Juego en local, con recarga |
 | `npm test` | Pruebas de lógica y de física (sin navegador) |
 | `npm run build` | Comprueba tipos y compila en `dist/` |
-| `python tools/build.py` | Regenera `public/mundo/` con los datos de `data/raw/`; `--descargar` los baja antes (dependencias en `tools/requirements.txt`) |
+| `python tools/mapa/todo.py [paso.py]` | Regenera `public/mundo/mapa/` con los datos de `data/raw/`, desde ese paso; `--descargar` los baja antes (horas) |
+| `python tools/mapa/piezas.py i,j` y `juntar.py i,j` | Rehacen solo esas piezas de 512 m |
+| `python tools/mapa/revisar.py` | Lista escalones y pendientes raras de la red |
 | `npm run test:e2e` | Conduce el juego compilado en un navegador y guarda capturas en `test-results/` |
 
 `BASE_PATH` cambia la ruta donde se publica (por defecto `/guildagame/`).
@@ -26,14 +28,16 @@ No se empieza una fase sin el visto bueno de la anterior.
 - Ningún recurso sin licencia conocida. Se anota en `CREDITS.md` al añadirlo.
 - Nada de archivos, nombres ni logotipos de otros juegos ni de marcas de coches.
 - Lo derivado de OpenStreetMap (ODbL) va en archivos aparte y se cita en pantalla. Nunca imágenes de Google ni Apple.
-- Las señales siguen el reglamento y la letra de su país (`tools/06_signs.py`). La letra francesa no es redistribuible: no entra en git.
+- Las señales siguen el reglamento y la letra de su país (`tools/mapa/senales*.py`). La letra francesa no es redistribuible: no entra en git.
 - No se inventa geografía: si falta un dato, valor por defecto documentado.
 
 ## Convenciones
 
 - Ejes: `+X` este, `+Y` arriba, `-Z` norte. El coche mira a `-Z` en sus ejes locales.
-- Mapa: EPSG:25831, origen local en la frontera (`tools/common.py`), corregido el factor de escala. `s` crece hacia Aran.
-- Los archivos de `public/mundo/` y `src/world/extents.json` se generan: no se editan a mano. Las correcciones van en `data/overrides.json`.
+- Mapa: EPSG:25831, origen local en la frontera (`tools/mapa/zona.py`), corregido el factor de escala. `y` = altitud − 580.
+- El origen del juego se mueve con el coche (`Mapa`): las posiciones del mundo son las del juego más `origen`.
+- Los archivos de `public/mundo/` y `tests/rutas.json` se generan: no se editan a mano. Los perfiles de obra nueva van en `data/obras.json`.
+- La altura de la carretera sale de una sola fórmula, `suelo.py`: la usan asfalto, marcas, señales y objetos.
 - El origen del coche está en el suelo, en el centro de la batalla.
 - Giro positivo = izquierda.
 - Física: pasos fijos de 60 Hz, cada uno con 4 subpasos de Rapier; la transmisión y la rueda

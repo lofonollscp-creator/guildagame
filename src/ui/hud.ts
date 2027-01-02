@@ -9,7 +9,9 @@ const el = (tag: string, cls: string, parent: HTMLElement, text = '') => {
   parent.append(e)
   return e
 }
-const HELP = ['drive', 'steer', 'look', 'reverse', 'handbrake', 'gears', 'auto', 'cruise', 'signals', 'lights', 'engine', 'camera', 'reset', 'pause', 'debug']
+const HELP = ['drive', 'steer', 'look', 'reverse', 'handbrake', 'gears', 'auto', 'cruise', 'signals', 'lights', 'engine', 'camera', 'reset', 'map', 'pause', 'debug']
+/** Salidas que se ofrecen al entrar; el resto están en el plano. Son nombres de sitios, iguales en todos los idiomas. */
+const PLACES = ['Pont de Rei', 'Bossòst', 'Vielha', 'Baqueira', 'Saint-Béat', 'Bagnères-de-Luchon']
 
 /** Lo mínimo en marcha: con la cámara interior casi todo está en el salpicadero. */
 export class Hud {
@@ -35,11 +37,11 @@ export class Hud {
     this.title = el('p', 'lead', card, t('loading'))
     // Elegir sitio recarga la página; el clic no debe contar como «empezar».
     const places = el('nav', 'places', card)
-    const here = query.get('mundo') === 'pista' ? 'track' : query.get('sentido') === 'francia' ? 'france' : 'aran'
-    for (const [id, search] of [['aran', '?'], ['france', '?sentido=francia'], ['track', '?mundo=pista']] as const) {
-      const a = el('a', id === here ? 'on' : '', places, t(`place.${id}`)) as HTMLAnchorElement
-      a.href = search
-      if (id === here) a.setAttribute('aria-current', 'page')
+    const track = query.get('mundo') === 'pista', here = track ? t('place.track') : query.get('sitio') ?? 'Pont de Rei'
+    for (const name of [...PLACES, t('place.track')]) {
+      const a = el('a', name === here ? 'on' : '', places, name) as HTMLAnchorElement
+      a.href = name === t('place.track') ? '?mundo=pista' : `?sitio=${encodeURIComponent(name)}`
+      if (name === here) a.setAttribute('aria-current', 'page')
       a.addEventListener('click', (e) => e.stopPropagation())
     }
     const table = el('table', '', card)
@@ -50,9 +52,9 @@ export class Hud {
       for (const c of t(`help.${k}`).split('|')) el('td', '', row, c)
     }
     this.hint = el('p', 'hint', card)
-    if (here !== 'track') {
+    if (!track) {
       const credits = el('p', 'credits', card, `${t('credits.data')} `)
-      for (const [key, href] of [['osm', 'https://www.openstreetmap.org/copyright'], ['ign', 'https://geoservices.ign.fr'], ['icgc', 'https://www.icgc.cat'], ['ignes', 'https://www.ign.es']]) {
+      for (const [key, href] of [['osm', 'https://www.openstreetmap.org/copyright'], ['ign', 'https://geoservices.ign.fr'], ['icgc', 'https://www.icgc.cat'], ['ignes', 'https://www.ign.es'], ['catastro', 'https://www.sedecatastro.gob.es']]) {
         const a = el('a', '', credits, t(`credits.${key}`)) as HTMLAnchorElement
         a.href = href
         a.target = '_blank'
@@ -60,6 +62,15 @@ export class Hud {
         a.addEventListener('click', (e) => e.stopPropagation())
       }
     }
+  }
+
+  /** Carga del mapa: piezas listas de las que hacen falta. */
+  progress(done: number, total: number): void { this.title.textContent = `${t('loading')} ${Math.round((done / Math.max(1, total)) * 100)} %` }
+  /** Aviso mientras se viaja a otro punto del mapa. */
+  showTravel(on: boolean): void {
+    this.overlay.hidden = !on
+    if (on) this.hint.textContent = ''
+    else this.title.textContent = t('pause.title')
   }
 
   ready(): void { this.title.textContent = t('help.start') }
