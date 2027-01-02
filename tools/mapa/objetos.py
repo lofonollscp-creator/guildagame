@@ -957,7 +957,7 @@ def calcular():
     # Las verjas que OSM pone en mitad de una calle del juego se dejan abiertas.
     e, quien, _ = m.borde(p[:, 1], p[:, 3])
     rango = np.array([t['rango'] for t in m.red['tramos']])[m.tramo[quien]]
-    p = p[~(np.isin(p[:, 0], [TIPOS.index(t) for t in ('verjaMetal', 'verjaMadera')]) & (e < .3) & (rango >= 2))]
+    p = p[~(np.isin(p[:, 0], [TIPOS.index(t) for t in ('verjaMetal', 'verjaMadera')]) & (e < 2) & (rango >= 2))]
     falta = np.isnan(p[:, 2])
     p[falta, 2] = suelo(p[falta, 1], p[falta, 3])
     piezas = collections.defaultdict(lambda: dict(p=[], l=[], c=[]))

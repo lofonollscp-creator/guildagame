@@ -581,7 +581,11 @@ def joined(made):
                 # El ala entra por debajo del cuerpo mayor hasta su cumbrera.
                 if m < k and lower and b['slope'] and o['slope'] and b['w'] < o['w'] * 1.05 and (b['flags'][e] == HASTIAL or b['kind'] == 'cuatro' and len(c) == 4):
                     b['flags'][e] = HASTIAL
+                    was = c.copy()
                     push(c, e, out[e], min(o['w'] / 2, 7))
+                    g = shapely.Polygon(c)
+                    if not g.is_valid or g.intersection(road_at(g)).area > 1:
+                        c[:] = was
         b['wall'] = wall
     return made
 

@@ -9,7 +9,8 @@ import { LADO } from '../src/world/mapa/pieza'
 import { postes } from '../src/world/mapa/senales'
 
 const DIR = process.env.PIEZAS ?? 'public/mundo/mapa/p'
-const MARGEN = 0.35
+// En las calles menores, el final de un callejón se mete hasta un metro en la casa que lo cierra.
+const margen = (rango: number) => (rango >= 4 ? 0.35 : 1.2)
 
 it('no hay obstáculos en la calzada', () => {
   const ejes = new Map<string, number[][]>(), cosas: { q: string; x: number; z: number; y0: number; y1: number; hx: number; hz: number; yaw: number }[] = []
@@ -52,7 +53,7 @@ it('no hay obstáculos en la calzada', () => {
         if (d > hondo) { hondo = d; rango = v[7] }
       }
     }
-    if (hondo > MARGEN) malas.push(`${c.q} ${hondo.toFixed(2)} m rango ${rango} en ${c.x.toFixed(1)},${c.z.toFixed(1)}`)
+    if (hondo > margen(rango)) malas.push(`${c.q} ${hondo.toFixed(2)} m rango ${rango} en ${c.x.toFixed(1)},${c.z.toFixed(1)}`)
   }
   if (process.env.INFORME) writeFileSync(process.env.INFORME, malas.join('\n') + '\n')
   console.log(`${cosas.length} obstáculos, ${malas.length} en la calzada`)

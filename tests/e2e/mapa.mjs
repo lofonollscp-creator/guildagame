@@ -52,7 +52,8 @@ try {
     const s = await state(), on = await page.evaluate(() => window.__juego.stats())
     await page.screenshot({ path: `test-results/${name}.png` })
     check(`viaje a ${name}`, Math.hypot(s.x - x, s.z - z) < 120, `${s.loaded} piezas`)
-    check(`dibujo en ${name}`, on.calls < 600 && on.triangles < 2e6, `${on.calls} llamadas, ${on.triangles} triángulos`)
+    // Con el retrovisor, que va en uno de cada dos fotogramas; sin él son 1,3 M como mucho.
+    check(`dibujo en ${name}`, on.calls < 600 && on.triangles < 2.5e6, `${on.calls} llamadas, ${on.triangles} triángulos`)
   }
   check('ninguna pieza ha fallado', (await state()).failed === 0)
 } finally {
