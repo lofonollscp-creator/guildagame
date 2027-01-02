@@ -531,7 +531,12 @@ def tendidos(m, L):
                 if 'poste' in tipo:
                     q = L.punto(tipo, x, z, r, escala=s, libre=.6, radio=.25, mover=5)
                 else:
-                    q = L.fijo(tipo, x, z, r, escala=s) if e > 1.5 or not e < 0 else None
+                    if 0 <= e < 2.8:
+                        # La base no pisa la calzada: se aparta lo justo.
+                        pu = m.borde(x, z)[2][0]
+                        w = np.array([x, z]) - pu
+                        x, z = np.array([x, z]) + w / max(math.hypot(*w), 1e-6) * (2.8 - e)
+                    q = L.fijo(tipo, x, z, r, escala=s) if not e < 0 else None
                 apoyos[p[0]] = None if q is None else (tipo, q[0], q[1], r, s)
             ap = apoyos[p[0]]
             if ap is None:
@@ -885,6 +890,10 @@ def coches(m, L):
         esq = np.array([[x + a * 2.3 * math.cos(r) + b * .95 * math.sin(r), z - a * 2.3 * math.sin(r) + b * .95 * math.cos(r)] for a in (-1, 0, 1) for b in (-1, 1)])
         if m.borde(*esq.T)[0].min() < .1 or m.en_edificio(*esq.T, .2).any() or m.en_agua(*esq.T).any():
             return False
+        h = suelo(*esq.T)
+        # En un talud no se aparca, y el coche va siempre horizontal: 30 cm de desnivel como mucho.
+        if np.ptp(h) > .3:
+            return False
         v = azar(i, round(x), round(z))
         tipo = 'cocheCompacto' if v < .42 else 'cocheFamiliar' if v < .68 else 'cocheTodoterreno' if v < .9 else 'furgoneta'
         L.fijo(tipo, x, z, r + (math.pi if azar(x, i) < .6 else 0), int(azar(z, i) * 8), origen='regla')
@@ -945,6 +954,10 @@ def calcular():
         usados = usados or q
         print(f'  {nombre}: {time.time() - reloj:.0f} s', flush=True)
     p = np.array(L.puntos)
+    # Las verjas que OSM pone en mitad de una calle del juego se dejan abiertas.
+    e, quien, _ = m.borde(p[:, 1], p[:, 3])
+    rango = np.array([t['rango'] for t in m.red['tramos']])[m.tramo[quien]]
+    p = p[~(np.isin(p[:, 0], [TIPOS.index(t) for t in ('verjaMetal', 'verjaMadera')]) & (e < .3) & (rango >= 2))]
     falta = np.isnan(p[:, 2])
     p[falta, 2] = suelo(p[falta, 1], p[falta, 3])
     piezas = collections.defaultdict(lambda: dict(p=[], l=[], c=[]))

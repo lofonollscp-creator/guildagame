@@ -485,6 +485,16 @@ def one(job):
             if q is None or q.area < 5:
                 continue
             b = body(q, key, st, country, fl, h, moved)
+            # El ajuste a la foto o la simplificación pueden cruzar el contorno o volver a meterlo en la calle.
+            c = shapely.Polygon(b['c'])
+            if not c.is_valid or not road_geom.is_empty and shapely.make_valid(c).intersection(road_geom).area > .3:
+                r = max(polys(shapely.make_valid(c).difference(road_geom).simplify(.1)), key=lambda a: a.area, default=None)
+                if r is None or r.area < 5:
+                    continue
+                q = r
+                b = body(q, key, st, country, fl, h, (0, 0))
+                if not shapely.Polygon(b['c']).is_valid:
+                    continue
             b.update(extra)
             if 'aristas' in extra:
                 b['flags'] = np.full(len(b['c']), extra['aristas'])

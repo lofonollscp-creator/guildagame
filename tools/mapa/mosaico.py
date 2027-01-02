@@ -158,7 +158,11 @@ def join(j):
     for i in range(NX // TILE):
         q = np.s_[j * TILE:(j + 1) * TILE, i * TILE:(i + 1) * TILE]
         f, e = np.array(F[q]), np.array(E[q])
-        vf, ve = f > 1, e > 1
+        # En el filo de los datos la interpolación baja en rampa hacia cero: se descarta una franja.
+        z0, x0 = max(0, j * TILE - 32), max(0, i * TILE - 32)
+        wide = np.array(E[z0:(j + 1) * TILE + 32, x0:(i + 1) * TILE + 32]) > 500
+        ve = binary_erosion(wide, iterations=24, border_value=1)[j * TILE - z0:, i * TILE - x0:][:TILE, :TILE]
+        vf = f > 300
         if not vf.any() and not ve.any():
             continue
         d, k = side(i, j)

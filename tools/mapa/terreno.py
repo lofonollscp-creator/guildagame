@@ -28,8 +28,9 @@ def lejos(x, z):
 
 def T(x, z):
     """Altura del terreno (altitud − 580). Donde no hay malla fina, la gruesa."""
+    x, z = np.asarray(x, 'f8'), np.asarray(z, 'f8')
     near = sample('T', x, z, X0, Z0, 1)
-    low = near < 300
+    low = (near < 300) | (sample('T', np.floor(x), np.floor(z), X0, Z0, 1) < 300) | (sample('T', np.ceil(x), np.ceil(z), X0, Z0, 1) < 300)
     if np.any(low):
         # Cerca del borde de los datos la interpolación mezclaría con ceros.
         return np.where(low, lejos(x, z), near - H0)

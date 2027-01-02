@@ -21,7 +21,7 @@ it('no hay obstáculos en la calzada', () => {
     if (p) for (let k = 0, at = 0; k < e.length; k += 9) {
       for (let n = 0; n < e[k] - 1; n++) {
         if (e[k + 1] < 2) continue
-        const a = (at + n) * 4, v = [p[a] / 1000 + X, p[a + 1] / 1000, p[a + 2] / 1000 + Z, p[a + 3] / 1000, p[a + 4] / 1000 + X, p[a + 5] / 1000, p[a + 6] / 1000 + Z, e[k + 1]]
+        const a = (at + n) * 4, v = [p[a] / 1000 + X, p[a + 1] / 1000, p[a + 2] / 1000 + Z, p[a + 3] / 1000, p[a + 4] / 1000 + X, p[a + 5] / 1000, p[a + 6] / 1000 + Z, e[k + 1], p[a + 7] / 1000]
         const c = clave((v[0] + v[4]) / 2, (v[2] + v[6]) / 2)
         ejes.get(c)?.push(v) ?? ejes.set(c, [v])
       }
@@ -38,13 +38,17 @@ it('no hay obstáculos en la calzada', () => {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const v of ejes.get(clave(c.x + a * 32, c.z + b * 32)) ?? []) {
       // Camino por el eje cada medio metro: lo que entra la caja en la calzada, medido en sus propios ejes.
       const L = Math.hypot(v[4] - v[0], v[6] - v[2])
-      if (Math.hypot((v[0] + v[4]) / 2 - c.x, (v[2] + v[6]) / 2 - c.z) > r + v[3] + L) continue
+      if (Math.hypot((v[0] + v[4]) / 2 - c.x, (v[2] + v[6]) / 2 - c.z) > r + Math.max(v[3], v[8]) + L) continue
       for (let u = 0; u <= 1; u += 0.5 / Math.max(L, 0.5)) {
         const y = v[1] + (v[5] - v[1]) * u
         if (c.y1 < y + 0.25 || c.y0 > y + 2.2) continue
         const dx = v[0] + (v[4] - v[0]) * u - c.x, dz = v[2] + (v[6] - v[2]) * u - c.z
-        const ex = Math.max(0, Math.abs(dx * co - dz * si) - c.hx), ez = Math.max(0, Math.abs(dx * si + dz * co) - c.hz)
-        const d = v[3] - Math.hypot(ex, ez)
+        const px = dx * co - dz * si, pz = dx * si + dz * co
+        const ex = Math.max(0, Math.abs(px) - c.hx), ez = Math.max(0, Math.abs(pz) - c.hz)
+        // Solo cuenta lo que entra de lado: una casa al fondo de un callejón no estorba.
+        const qx = -Math.sign(px) * ex, qz = -Math.sign(pz) * ez, wx = qx * co + qz * si, wz = -qx * si + qz * co
+        if (Math.abs(wx * (v[4] - v[0]) + wz * (v[6] - v[2])) / Math.max(L, 0.01) > 0.3) continue
+        const d = v[3] + (v[8] - v[3]) * u - Math.hypot(ex, ez)
         if (d > hondo) { hondo = d; rango = v[7] }
       }
     }

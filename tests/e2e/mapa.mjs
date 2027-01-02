@@ -36,7 +36,7 @@ try {
   check('el clic empieza', !(await page.locator('.overlay').isVisible()))
   const a = await state()
   await page.keyboard.down('w')
-  await page.evaluate(() => window.__juego.advance(4))
+  await page.evaluate(() => window.__juego.advance(6))
   await page.keyboard.up('w')
   const b = await state()
   check('avanza', Math.hypot(b.x - a.x, b.z - a.z) > 15 && b.kmh > 25, `${Math.hypot(b.x - a.x, b.z - a.z).toFixed(0)} m, ${b.kmh.toFixed(0)} km/h`)

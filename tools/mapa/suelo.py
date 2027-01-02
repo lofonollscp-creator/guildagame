@@ -70,14 +70,24 @@ class Roads:
             return H, W, D
         parts = self.near(x.min(), z.min(), x.max(), z.max(), kinds) if only is None else only
         B = shapely.bounds(self.tree.geometries[parts]) if len(parts) else []
+        found = []
         for i, b in zip(parts, B):
             q = np.flatnonzero((x > b[0]) & (x < b[2]) & (z > b[1]) & (z < b[3]))
-            if not len(q):
-                continue
-            h, d, half, _, _ = self.locate(i, x[q], z[q])
-            w = np.maximum(1 - d / (half + REACH), 0) ** 2 / (.02 + (d / half) ** 4)
-            W[q] += w; H[q] += w * h
-            D[q] = np.minimum(D[q], d - half)
+            if len(q):
+                h, d, half, _, _ = self.locate(i, x[q], z[q])
+                found.append((self.red['tramos'][self.parts[i][0]]['rango'], q, h, d, half))
+        # De mayor a menor categoría: dentro de una calzada, las calles menores que llegan a ella no cuentan.
+        gate = np.ones(len(x))
+        for rank in sorted({f[0] for f in found}, reverse=True):
+            after = gate.copy()
+            for r, q, h, d, half in found:
+                if r != rank:
+                    continue
+                w = gate[q] * np.maximum(1 - d / (half + REACH), 0) ** 2 / (.02 + (d / half) ** 4)
+                W[q] += w; H[q] += w * h
+                D[q] = np.minimum(D[q], d - half)
+                after[q] = np.minimum(after[q], np.clip((d - half + .3) / 3, 0, 1) ** 2)
+            gate = after
         W = np.where(W > 1e-9, W, 0)   # en el límite del alcance el cociente no tendría precisión
         return np.where(W > 0, H / np.maximum(W, 1e-9), 0), W, D
 

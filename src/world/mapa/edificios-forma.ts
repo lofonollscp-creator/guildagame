@@ -168,7 +168,7 @@ export function choquesEdificios(t: Tables): Caja[] {
     const j = (best + 1) % n, ux = (c.x[j] - c.x[best]) / Math.sqrt(L2), uz = (c.z[j] - c.z[best]) / Math.sqrt(L2)
     const a = c.x.map((x, i) => x * ux + c.z[i] * uz), b = c.x.map((x, i) => -x * uz + c.z[i] * ux)
     const a0 = Math.min(...a), a1 = Math.max(...a), b0 = Math.min(...b), b1 = Math.max(...b)
-    if (area > 0.94 * (a1 - a0) * (b1 - b0)) {
+    if (area > 0.985 * (a1 - a0) * (b1 - b0)) {
       const p = (a0 + a1) / 2, q = (b0 + b1) / 2
       out.push({ x: p * ux - q * uz, z: p * uz + q * ux, y, alto, ancho: a1 - a0, fondo: b1 - b0, rumbo: Math.atan2(-uz, ux) })
       continue

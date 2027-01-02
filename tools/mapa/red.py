@@ -464,6 +464,26 @@ def heights(strokes, where, info):
     for t in range(len(strokes)):
         if strokes[t]['cerrado']:
             ties.append((t, 0, t, len(strokes[t]['x']) - 1.0))
+    # Dentro de la calzada principal, la calle que llega va a la altura de esa calzada: su cuesta empieza en el borde.
+    for k, t in enumerate(strokes):
+        n = len(t['x'])
+        for end, link in enumerate(t['enganche']):
+            if link is None or strokes[link[0]]['rango'] < t['rango'] or n < 5:
+                continue
+            q, m = strokes[link[0]], int(link[1])
+            near = np.arange(max(0, m - 6), min(len(q['x']), m + 8))
+            for i in range(1, 4):
+                j = i if end == 0 else n - 1 - i
+                e = np.hypot(q['x'][near] - t['x'][j], q['z'][near] - t['z'][j])
+                c = int(near[e.argmin()])
+                if c + 1 >= len(q['x']) or c == 0:
+                    break
+                d = np.array([q['x'][c + 1] - q['x'][c - 1], q['z'][c + 1] - q['z'][c - 1]])
+                f = float(np.clip(((t['x'][j] - q['x'][c - 1]) * d[0] + (t['z'][j] - q['z'][c - 1]) * d[1]) / max(d @ d, 1e-9), 0, 1)) * 2 + c - 1
+                off = np.hypot(np.interp(f, np.arange(len(q['x'])), q['x']) - t['x'][j], np.interp(f, np.arange(len(q['z'])), q['z']) - t['z'][j])
+                if off > q['medio'][c] + .6:
+                    break
+                ties.append((link[0], f, k, float(j)))
     ties = np.array(ties)
     split = lambda k, u: (start[k.astype(int)] + np.minimum(u.astype(int), np.diff(start)[k.astype(int)] - 2), u)
     ia, ua = split(ties[:, 0], ties[:, 1]); ib, ub = split(ties[:, 2], ties[:, 3])
