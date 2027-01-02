@@ -20,7 +20,7 @@ try {
     if (['error', 'warning'].includes(m.type()) && !/GPU stall/.test(m.text())) problems.push(`consola: ${m.text()}`)
   })
   page.on('pageerror', (e) => problems.push(`excepción: ${e.message}`))
-  await page.goto('http://localhost:4517/guildagame/?prueba')
+  await page.goto('http://localhost:4517/guildagame/?prueba&mundo=pista')
   await page.waitForFunction(() => window.__juego, null, { timeout: 60_000 })
   const read = () => page.evaluate(() => {
     const { car, driver, rig } = window.__juego

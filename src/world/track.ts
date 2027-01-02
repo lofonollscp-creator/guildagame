@@ -11,6 +11,17 @@ export interface TrackPoint {
   width: number
   /** Peralte: pendiente transversal, positiva si sube hacia la derecha. */
   bank: number
+  /** Del centro a la línea de borde, si no coincide con el ancho. */
+  line?: number
+}
+
+/** Carretera genérica: la pista cerrada o un tramo real, abierto por los extremos. */
+export interface Road {
+  points: TrackPoint[]
+  length: number
+  step: number
+  open?: boolean
+  roundabout?: { s: number }
 }
 
 type Zone = 'recta' | 'montana' | 'cuesta' | 'pueblo' | 'rotonda' | 'enlace'
@@ -102,7 +113,7 @@ function integrate(segs: Segment[], step: number): { points: Raw[]; end: Raw; st
   return { points: points.slice(0, n), end: points[n], step: h }
 }
 
-export interface Track {
+export interface Track extends Road {
   points: TrackPoint[]
   length: number
   step: number
@@ -202,8 +213,9 @@ function smoothLoop(a: Float64Array, window: number): Float64Array {
   return out
 }
 
-export const pointAt = (t: Track, s: number): TrackPoint => {
+export const pointAt = (t: Road, s: number): TrackPoint => {
   const n = t.points.length
+  if (t.open) return t.points[clamp(Math.round(s / t.step), 0, n - 1)]
   return t.points[((Math.round(s / t.step) % n) + n) % n]
 }
 
@@ -220,8 +232,9 @@ export function offsetPoint(p: TrackPoint, right: number) {
 export const yawOf = (heading: number) => heading - Math.PI / 2
 
 /** Separación a la derecha que sigue un coche: su carril, y el anillo en la rotonda. */
-export function laneOffset(t: Track, p: TrackPoint): number {
-  const lane = p.width / 4
+export function laneOffset(t: Road, p: TrackPoint): number {
+  const lane = (p.line ?? p.width / 2) / 2
+  if (!t.roundabout) return lane
   const d = p.s - t.roundabout.s
   const r = ROUNDABOUT.drive
   return Math.abs(d) < r ? Math.max(lane, Math.sqrt(r * r - d * d)) : lane
@@ -233,7 +246,7 @@ export class TrackIndex {
   private static CELL = 20
   private static STRIDE = 8
 
-  constructor(readonly track: Track) {
+  constructor(readonly track: Road) {
     track.points.forEach((p, i) => {
       if (i % TrackIndex.STRIDE) return
       const key = this.key(Math.floor(p.x / TrackIndex.CELL), Math.floor(p.z / TrackIndex.CELL))
@@ -265,6 +278,7 @@ export class TrackIndex {
     // Afina entre muestras.
     const pts = this.track.points, n = pts.length
     for (let k = best - TrackIndex.STRIDE; k <= best + TrackIndex.STRIDE; k++) {
+      if (this.track.open && (k < 0 || k >= n)) continue
       const p = pts[(k + n) % n]
       const d = (p.x - x) ** 2 + (p.z - z) ** 2
       if (d < bd) { bd = d; best = (k + n) % n }
@@ -301,7 +315,7 @@ function wildHeight(x: number, z: number): number {
 
 /** Terreno ya adaptado a la carretera. */
 export function terrainHeight(index: TrackIndex, x: number, z: number): number {
-  const t = index.track
+  const t = index.track as Track
   const wild = wildHeight(x, z)
   const near = index.nearest(x, z, 70)
   let h = wild

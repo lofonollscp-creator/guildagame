@@ -15,7 +15,7 @@ export class Environment {
   private upv = new THREE.Vector3()
   private anchor = new THREE.Vector3()
 
-  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(private scene: THREE.Scene, renderer: THREE.WebGLRenderer, inventedMountains: boolean) {
     const u = this.sky.material.uniforms
     u.rayleigh.value = 1.3
     u.mieCoefficient.value = 0.004
@@ -25,6 +25,7 @@ export class Environment {
     u.sunPosition.value.copy(SUN)
     this.sky.scale.setScalar(8000)
     this.sky.frustumCulled = false
+    this.sky.renderOrder = 2
 
     // Luz ambiental: se captura el cielo, sin el disco solar, con un suelo debajo.
     const envScene = new THREE.Scene()
@@ -56,7 +57,7 @@ export class Environment {
     scene.add(this.sun, this.sun.target)
     this.right.crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize()
     this.upv.crossVectors(SUN, this.right)
-    scene.add(buildMountains())
+    if (inventedMountains) scene.add(buildMountains())
   }
 
   /** La sombra acompaña al coche, a saltos de un texel para que los bordes no bailen. */
