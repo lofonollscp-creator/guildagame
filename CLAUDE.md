@@ -14,6 +14,7 @@ No se empieza una fase sin el visto bueno de la anterior.
 | `python tools/mapa/todo.py [paso.py]` | Regenera `public/mundo/mapa/` con los datos de `data/raw/`, desde ese paso; `--descargar` los baja antes (horas) |
 | `python tools/mapa/piezas.py i,j` y `juntar.py i,j` | Rehacen solo esas piezas de 512 m |
 | `python tools/mapa/revisar.py` | Lista escalones y pendientes raras de la red |
+| `python tools/mapa/tramos.py red.json` y `RED=red.json npx vitest run tests/red.test.ts` | Conduce toda la red (media hora); informe en `red.txt` |
 | `npm run test:e2e` | Conduce el juego compilado en un navegador y guarda capturas en `test-results/` |
 
 `BASE_PATH` cambia la ruta donde se publica (por defecto `/guildagame/`).

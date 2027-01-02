@@ -710,7 +710,9 @@ def barreras(m, L):
         nx, nz = s * np.sin(m.rum), s * np.cos(m.rum)
         en = lambda d, q=slice(None): (m.x[q] + nx[q] * (m.h[q] + d), m.z[q] + nz[q] * (m.h[q] + d))
         orilla = m.y + m.per * s * m.h
-        cruce_m = np.concatenate([m.borde(*(v[i:i + 20000] for v in en(.5)), salvo=m.tramo[i:i + 20000])[0] for i in range(0, len(m.x), 20000)]) < .9
+        # Un cruce solo lo es si la otra vía va a la misma altura: sobre un paso inferior el pretil sigue.
+        junto = [m.borde(*(v[i:i + 20000] for v in en(.5)), salvo=m.tramo[i:i + 20000])[:2] for i in range(0, len(m.x), 20000)]
+        cruce_m = (np.concatenate([e for e, _ in junto]) < .9) & (np.abs(m.y[np.concatenate([w for _, w in junto])] - m.y) < 2.5)
         cae_m = np.maximum(orilla - T(*en(4)) - .4, orilla - T(*en(5.5)))
         agua_m, pegado = np.zeros(len(m.x), bool), np.zeros(len(m.x), bool)
         q = np.flatnonzero(suelto & (cae_m > 1.0))

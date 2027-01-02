@@ -83,6 +83,12 @@ class Roads:
             for r, q, h, d, half in found:
                 if r != rank:
                     continue
+                # Otra vía a distinto nivel, sin cruce: dentro de su propia calzada manda la que se pisa.
+                own = (W[q] > 0) & (d < half + .05) & (D[q] > .1) & (np.abs(H[q] / np.maximum(W[q], 1e-9) - h) > 1.5)
+                if own.any():
+                    o = q[own]
+                    W[o] = H[o] = 0
+                    gate[o] = after[o] = 1
                 w = gate[q] * np.maximum(1 - d / (half + REACH), 0) ** 2 / (.02 + (d / half) ** 4)
                 W[q] += w; H[q] += w * h
                 D[q] = np.minimum(D[q], d - half)
@@ -122,6 +128,8 @@ def suelo(x, z):
         hb, wb, db = R.height(x[q], z[q], (1,))
         # El arranque del puente comparte borde con la calzada de tierra: ese borde no baja.
         under = (wb > 0) & (db < .6) & (d > .03)
+        if under.any():
+            under &= ~(corner(x[q], z[q]) & (d < 2.5))   # la esquina asfaltada de un cruce pegado al puente
         out[q] = np.where(under, np.minimum(out[q], hb - DECK), out[q]) if under.any() else out[q]
     return out
 
