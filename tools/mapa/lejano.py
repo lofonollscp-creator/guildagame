@@ -6,7 +6,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import binary_dilation, binary_opening, gaussian_filter
 
 from formato import pack
 from mosaico import FNX, FNZ, FRES, FX0, FZ0, NX, NZ, X0, Z0, opened
@@ -26,8 +26,13 @@ def far_photo():
     """Foto de 8 m de toda la extensión: francesa donde hay, catalana en el resto."""
     fr, es = opened('LO', 'r'), opened('LC', 'r')
     a = np.array(fr)
-    hole = a.max(-1) < 4
+    # Fuera de su país cada foto viene en blanco o en negro.
+    blank = a.min(-1) > 250
+    hole = (a.max(-1) < 4) | binary_dilation(binary_opening(blank, iterations=6), iterations=9) & (a.min(-1) > 235)
     a[hole] = es[hole]
+    rest = (a.max(-1) < 4) | hole & (a.min(-1) > 250)
+    a[rest] = (88, 92, 74)   # sin foto en ninguno de los dos
+    print('sin foto', round(rest.mean() * 100, 1), '%')
     return a
 
 

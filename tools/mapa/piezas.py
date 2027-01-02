@@ -458,6 +458,19 @@ def picture(x0, z0, wood, size, town):
     wide = [g for g in (asphalt(*box), asphalt(*box, (1,))) if not g.is_empty]
     verge = rasterize([shapely.buffer(g, 2.2) for g in wide], (n, n), transform=Affine(.5, 0, x0 - pad, 0, .5, z0 - pad)).astype(bool) if wide else np.zeros((n, n), bool)
     verge &= up(np.broadcast_to(np.asarray(town) < .5, (n // 2, n // 2)))
+    # Y las cunetas de hormigón y la grava clara, hasta 11 m: estiradas en el talud parecen niebla.
+    side = rasterize([shapely.buffer(g, 11) for g in wide], (n, n), transform=Affine(.5, 0, x0 - pad, 0, .5, z0 - pad)).astype(bool) if wide else np.zeros((n, n), bool)
+    pale = (lum > 105) & (im.max(-1) - im.min(-1) < 42) & (up(np.maximum(dirt, paved)) < .3)
+    verge |= side & binary_dilation(pale, iterations=2) & up(np.broadcast_to(np.asarray(town) < .5, (n // 2, n // 2))) & (up(water) < .3)
+    # En una cuesta de más de 20° junto a la carretera no hay acera ni grava: lo claro es un muro o la cuneta.
+    t = window('T', x0 - pad, z0 - pad, TILE + 2 * pad, 1)
+    gz, gx = np.gradient(gaussian_filter(np.asarray(t, 'f4'), 1))
+    bank = up(np.hypot(gx, gz) > .36)
+    road = rasterize([shapely.buffer(g, 25) for g in wide], (n, n), transform=Affine(.5, 0, x0 - pad, 0, .5, z0 - pad)).astype(bool) if wide else np.zeros((n, n), bool)
+    bank &= road & (up(water) < .3)
+    verge |= bank & binary_dilation(pale, iterations=2)
+    paved = paved * (1 - bank[::2, ::2])
+    dirt = dirt * (1 - bank[::2, ::2])
     dark |= verge
     good = (~dark & (lum > 0)).astype('f4')
     fill, got = np.zeros_like(im), np.zeros((n, n), 'f4')
@@ -482,7 +495,7 @@ def picture(x0, z0, wood, size, town):
     small2 = im.reshape(n // 2, 2, n // 2, 2, 3).mean((1, 3)) / 255
     l, sat = small2.mean(-1), small2.max(-1) - small2.min(-1)
     bare = smooth_step(.36, .5, l) * (1 - smooth_step(.1, .18, sat)) * ~wood
-    bare = bare * (1 - .8 * verge[::2, ::2])
+    bare = bare * (1 - .8 * verge[::2, ::2]) * (1 - .8 * bank[::2, ::2])
     g = np.maximum(gaussian_filter(bare, .8), dirt) * (1 - water)
     # En el casco urbano lo claro es calle o patio pavimentado, no grava.
     paved = np.maximum(paved, bare * town * (1 - water))

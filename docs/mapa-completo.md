@@ -25,15 +25,18 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 
 - **Anchos** de calzada sin dato: por tipo de vía (`WIDTH`, en `red.py`).
 - **Variante de Saint-Béat (N 125):** es posterior al vuelo LiDAR. Su perfil es inventado, con un 7 % como mucho
-  (`data/obras.json`). Lo mismo, en corto, donde una nacional salía con más del 8,5 %.
+  (`data/obras.json`). Lo mismo, en corto, donde una nacional salía con más del 8,5 %, un puerto
+  con más del 13,5 % o una comarcal con más del 16 %: unos 16 km en total.
+  BD TOPO da 5 m de ancho a la variante, que no es una medida: se usan 7,4.
 - **Marcas viales:** por tipo de vía, ancho, cruces y visibilidad. No están leídas de la foto.
 - **Señales:** ver abajo.
 - **Biondas** donde el terreno cae más de 2 m junto al borde o hay agua; **pretiles** de puente, de piedra o metálicos al azar.
 - **Farolas** cada 30 m en calles iluminadas o de casco urbano; **coches aparcados** en uno de cada tres huecos.
 - **Aceras** en casco urbano, en calles de más de 4,4 m.
-- **Plantas de las casas de Aran:** las del Catastro donde respondió a tiempo; en el resto, por número de viviendas o dos plantas.
+- **Plantas de las casas de Aran:** las del Catastro en 4.596 de 5.046 fincas; en el resto, que el servidor no dio, por número de viviendas o dos plantas.
   Tejados de pizarra a unos 45°. Campanarios, aproximados. Los de Francia salen del LiDAR.
 - **Fachadas:** materiales, huecos y colores por zona y uso. La huella y la altura son dato.
+- **Fondo lejano:** el 7 % del borde, hacia Aragón, no tiene foto y va en un color liso.
 - **Especie** de los árboles: frondosa o conífera según las cubiertas del suelo.
 
 ## Señales
@@ -53,6 +56,7 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 - `tests/mapa.test.ts` conduce las cinco rutas principales en los dos sentidos, con la física del juego y sin gráficos.
 - `tools/mapa/revisar.py` compara lo que pisa el coche con la rasante y lista escalones y pendientes raras.
 - `npm run test:e2e` carga el juego, viaja a tres sitios y guarda capturas.
+- `tests/calzada.test.ts` busca obstáculos dentro de las calzadas de todo el mapa.
 
 ## Fuera
 
