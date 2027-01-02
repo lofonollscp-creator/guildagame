@@ -127,6 +127,15 @@ def ground(x0, z0):
         n = np.column_stack([np.sin(t['rumbo'][a:b + 1]), np.cos(t['rumbo'][a:b + 1])])
         c = np.column_stack([t['x'][a:b + 1], t['z'][a:b + 1]])
         free += [c + n * (t['medio'][a:b + 1] + e)[:, None] * s for e in (.4, 2) for s in (-1, 1)] + [c]
+    for i in roads().near(x0, z0, x1, z1, (2,)):
+        # Bocas de túnel: el terreno se parte justo por los bordes del hueco.
+        k, a, b, *_ = roads().parts[i]
+        t = roads().red['tramos'][k]
+        u = np.arange(a, b + .01, .5)
+        g = lambda v: np.interp(u, np.arange(a, b + 1), v[a:b + 1])
+        n, c = np.column_stack([np.sin(g(t['rumbo'])), np.cos(g(t['rumbo']))]), np.column_stack([g(t['x']), g(t['z'])])
+        q = np.abs(T(c[:, 0], c[:, 1]) - g(t['y'])) < 25
+        free += [(c + n * (g(t['medio']) + 1.1)[:, None] * s)[q] for s in (-1, 0, 1)]
     free = np.vstack(free)
     free = free[(free[:, 0] > x0 + 1) & (free[:, 0] < x1 - 1) & (free[:, 1] > z0 + 1) & (free[:, 1] < z1 - 1)]
     if not wide.is_empty:
@@ -149,8 +158,7 @@ def ground(x0, z0):
     hole = np.zeros(len(tri), bool)
     for i in roads().near(x0, z0, x1, z1, (2,)):
         y, d, half, _, _ = roads().locate(i, m[:, 0], m[:, 1])
-        hm = h[tri].mean(1)
-        hole |= (d < half + 1.6) & (hm > y - 1) & (hm < y + 7.5)
+        hole |= (d < half + 1.1) & (h[tri].max(1) > y - .6) & (h[tri].min(1) < y + 7.5)
     tri, on = tri[~(hole & ~on)], on[~(hole & ~on)]
     rim = (p[:, 0] <= x0) | (p[:, 0] >= x1) | (p[:, 1] <= z0) | (p[:, 1] >= z1)
     pos = np.column_stack([p[:, 0], h, p[:, 1]])
@@ -235,7 +243,7 @@ def ribbons(x0, z0, road):
     R = roads()
     h, w, _ = R.height(p[:, 0], p[:, 1])
     hb, wb, db = R.height(p[:, 0], p[:, 1], (1, 2))
-    h = np.where((wb > w) & (db < .5), hb, h)
+    h = np.where((wb > w) & (db < .5), np.where((w > 0) & (np.abs(h - hb) < .4), np.maximum(h, hb), hb), h)
     a, b, c = p[tri[:, 0]], p[tri[:, 1]], p[tri[:, 2]]
     area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
     tri[area > 0] = tri[area > 0][:, [0, 2, 1]]
@@ -267,6 +275,13 @@ def strips(x0, z0):
             e = half + .55
             prof = [(-e, .0), (-half, 0), (half * 0, 0), (half, 0), (e, 0), (e, -1.0), (-e, -1.0), (-e, 0)]
             g = sweep(prof)
+            # En los extremos enrasa con la calzada de tierra, que en un cruce puede ir unos centímetros más alta o más baja.
+            for on, u in ((first, 0), (last, len(q) - 1)):
+                if on:
+                    h, w, _ = R.height(g[u, 1:4, 0], g[u, 1:4, 2])
+                    step = np.where(w > 0, np.clip(h - g[u, 1:4, 1], -.4, .4), 0)[[0, 0, 1, 2, 2, 2, 0, 0]]
+                    fade = np.clip(1 - np.abs(np.arange(len(q)) - u) * t['paso'] / 12, 0, 1)
+                    g[:, :, 1] += fade[:, None] * step
             mat = np.array([2, 0, 0, 2, 2, 2, 2])
         else:
             w = half + .9

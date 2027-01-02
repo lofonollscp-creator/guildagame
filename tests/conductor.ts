@@ -20,7 +20,7 @@ export function ruta(a: number[]): Punto[] {
   for (let i = 0; i < a.length; i += 6) {
     const p = { x: a[i], y: a[i + 1], z: a[i + 2], medio: a[i + 3], unico: a[i + 4] > 0, rotonda: a[i + 5] > 0, s: 0 }, q = out.at(-1)
     if (q) p.s = q.s + Math.hypot(p.x - q.x, p.z - q.z)
-    if (!q || p.s - q.s > 0.3) out.push(p)
+    if (!q || p.s - q.s > 1.5) out.push(p)
   }
   return out
 }

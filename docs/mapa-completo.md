@@ -38,7 +38,7 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 
 ## Señales
 
-6.883 postes y balizas. Por origen: 2.728 de OpenStreetMap, 253 de BD TOPO y 3.902 supuestas.
+6.602 postes y balizas. Por origen: 2.696 de OpenStreetMap, 253 de BD TOPO y 3.653 supuestas.
 
 - Una **supuesta** es la que el reglamento pide en ese sitio: el final de población, el ceda de una glorieta, los paneles de
   una curva. No consta que exista allí.

@@ -372,13 +372,21 @@ _asphalt = {}
 
 def road_at(g):
     """Asfalto alrededor de una huella, con 30 cm de margen."""
-    from suelo import asphalt
+    from suelo import asphalt, roads
+    from terreno import T
     p = g.centroid
     k = int(p.x // 256), int(p.y // 256)
     if k not in _asphalt:
         if len(_asphalt) > 30:
             _asphalt.clear()
         q = asphalt(k[0] * 256 - 70, k[1] * 256 - 70, k[0] * 256 + 326, k[1] * 256 + 326)
+        # Tampoco en las bocas de túnel (la caseta del portal) ni en los puentes bajos.
+        R, mouth = roads(), []
+        for i in R.near(k[0] * 256 - 70, k[1] * 256 - 70, k[0] * 256 + 326, k[1] * 256 + 326, (1, 2)):
+            t, a, b = R.red['tramos'][R.parts[i][0]], *R.parts[i][1:3]
+            if np.abs(T(t['x'][a:b + 1], t['z'][a:b + 1]) - t['y'][a:b + 1]).min() < (14 if R.parts[i][3] == 2 else 5):
+                mouth.append(shapely.LineString(np.column_stack([t['x'][a:b + 1], t['z'][a:b + 1]])).buffer(t['medio'][a:b + 1].max() + (1 if R.parts[i][3] == 2 else 0), cap_style='flat'))
+        q = shapely.unary_union([q, *mouth])
         _asphalt[k] = q.buffer(.3, 2) if not q.is_empty else q
     return shapely.clip_by_rect(_asphalt[k], *(np.array(g.bounds) + [-2, -2, 2, 2]))
 

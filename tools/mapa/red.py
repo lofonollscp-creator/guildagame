@@ -20,6 +20,7 @@ DRIVE = {'motorway': 9, 'trunk': 8, 'primary': 7, 'secondary': 6, 'tertiary': 5,
 WIDTH = {'motorway': (10.5, 3.6), 'trunk': (8.5, 3.5), 'primary': (8.0, 3.35), 'secondary': (6.4, 2.95), 'tertiary': (5.6, 0), 'unclassified': (4.4, 0),
          'residential': (5.2, 0), 'road': (4.4, 0), 'living_street': (4.2, 0), 'service': (3.8, 0), 'track': (3.0, 0)}
 STEP = 4.0
+PASSES = {'D 618a', 'D 618', 'N-141', 'C-142-B', 'D 44', 'D 125'}   # puertos: hasta un 13,5 %
 STEADY = {'N 125', 'N-230', 'A 645', 'C-28', 'N-230A'}
 ROUND = ('roundabout', 'circular')
 
@@ -196,6 +197,9 @@ def chains(info, edges):
                     continue
                 ta, tb = A['tags'], B['tags']
                 same = lambda k: ta.get(k) is not None and ta.get(k) == tb.get(k)
+                # Una nacional no sigue por una calle: el tramo entero llevaría marcas, biondas y señales de nacional.
+                if abs(DRIVE[A['clase']] - DRIVE[B['clase']]) >= 2 and not (len(lst) == 2 and (same('ref') or same('name'))):
+                    continue
                 v = straight + 1.5 * (A is B) + same('ref') + .5 * same('name') + .5 * (A['clase'] == B['clase']) + .06 * (DRIVE[A['clase']] + DRIVE[B['clase']]) - .7 * (A['enlace'] != B['enlace'])
                 cand.append((v, a, b))
         used = set()
@@ -285,7 +289,11 @@ def main():
         L = d[-1]
         if L < 3:
             continue
-        cls = max(DRIVE[info[w]['clase']] for w, _ in way)
+        # Categoría del tramo: la que ocupa más metros.
+        share = collections.Counter()
+        for (w, _), m in zip(way, np.diff(d)):
+            share[DRIVE[info[w]['clase']]] += m
+        cls = max(share, key=share.get)
         n1 = max(4, int(round(L)))
         s1 = np.linspace(0, L, n1 + 1)
         fine = np.column_stack([np.interp(s1, d, xy[:, k]) for k in (0, 1)])
@@ -412,9 +420,11 @@ def heights(strokes, where, info):
         b = np.where(pad | (t['cerrado']), 0, np.clip(b, -.08, .08))
         # Carretera nacional con rampas imposibles: el relieve es anterior a ella. Se libera y se hace obra.
         refs = np.array([info[v]['tags'].get('ref', '') in STEADY for v in t['via']])
+        pass_ = np.array([info[v]['tags'].get('ref', '') in PASSES for v in t['via']])
+        refs |= pass_
         t['obra'] = np.zeros(n, bool)
         if refs.any():
-            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > .085) & refs & ~pad
+            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > np.where(pass_, .135, .085)) & refs & ~pad
             t['obra'] = binary_dilation(steep, iterations=9) & refs
         for w in works:
             q = np.array(w['puntos'])

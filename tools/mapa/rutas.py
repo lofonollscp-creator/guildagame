@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 
+from red import DRIVE
 from suelo import roads
 from zona import *
 
@@ -32,7 +33,7 @@ def graph():
             m = int((a + b) / 2)
             via = red['vias'][t['via'][m]]
             one = via['sentido'] * (-1 if t['inverso'][m] else 1)
-            w = (b - a) * t['paso'] * (1 + (9 - min(t['rango'], 9)) * .25)
+            w = (b - a) * t['paso'] * (1 + (9 - min(DRIVE[via['clase']], 9)) * .25)
             if one >= 0: add((k, round(a, 3)), (k, round(b, 3)), w, (k, a, b))
             if one <= 0: add((k, round(b, 3)), (k, round(a, 3)), w, (k, b, a))
     for a, ns in join.items():
