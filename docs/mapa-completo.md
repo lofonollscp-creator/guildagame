@@ -26,8 +26,11 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 - **Anchos** de calzada sin dato: por tipo de vía (`WIDTH`, en `red.py`).
 - **Variante de Saint-Béat (N 125):** es posterior al vuelo LiDAR. Su perfil es inventado, con un 7 % como mucho
   (`data/obras.json`). Lo mismo, en corto, donde una nacional salía con más del 8,5 %, un puerto
-  con más del 13,5 % o una comarcal con más del 16 %: unos 16 km en total.
+  con más del 13,5 %, una comarcal con más del 16 %
+  o una calle o pista con más del 20 %. Quedan callejuelas cortas más empinadas, entre calles a distinta altura.
   BD TOPO da 5 m de ancho a la variante, que no es una medida: se usan 7,4.
+- **Horquillas:** donde el mapa las dibuja en pico, se abren a unos 7 m de radio y llevan sobreancho.
+- **Pasos inferiores** sin altura: la calle de abajo baja hasta dejar 4,3 m entre rasantes (cinco casos).
 - **Marcas viales:** por tipo de vía, ancho, cruces y visibilidad. No están leídas de la foto.
 - **Señales:** ver abajo.
 - **Biondas** donde el terreno cae más de 2 m junto al borde o hay agua; **pretiles** de puente, de piedra o metálicos al azar.
@@ -41,7 +44,7 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 
 ## Señales
 
-6.602 postes y balizas. Por origen: 2.696 de OpenStreetMap, 253 de BD TOPO y 3.653 supuestas.
+6.600 postes y balizas. Por origen: 2.696 de OpenStreetMap, 253 de BD TOPO y 3.651 supuestas.
 
 - Una **supuesta** es la que el reglamento pide en ese sitio: el final de población, el ceda de una glorieta, los paneles de
   una curva. No consta que exista allí.
@@ -55,6 +58,7 @@ Donde el dato no existe se aplica una regla, siempre la misma:
 
 - `tests/mapa.test.ts` conduce las cinco rutas principales en los dos sentidos, con la física del juego y sin gráficos.
 - `tools/mapa/revisar.py` compara lo que pisa el coche con la rasante y lista escalones y pendientes raras.
+- `tests/red.test.ts` conduce, si se le pide, todas las carreteras y calles (791 km, en los dos sentidos).
 - `npm run test:e2e` carga el juego, viaja a tres sitios y guarda capturas.
 - `tests/calzada.test.ts` busca obstáculos dentro de las calzadas de todo el mapa.
 

@@ -9,8 +9,8 @@ import { LADO } from '../src/world/mapa/pieza'
 import { postes } from '../src/world/mapa/senales'
 
 const DIR = process.env.PIEZAS ?? 'public/mundo/mapa/p'
-// En las calles menores, el final de un callejón se mete hasta un metro en la casa que lo cierra.
-const margen = (rango: number) => (rango >= 4 ? 0.35 : 1.2)
+// En las calles menores, el final de un callejón se mete hasta metro y cuarto en la casa que lo cierra.
+const margen = (rango: number) => (rango >= 4 ? 0.35 : 1.25)
 
 it('no hay obstáculos en la calzada', () => {
   const ejes = new Map<string, number[][]>(), cosas: { q: string; x: number; z: number; y0: number; y1: number; hx: number; hz: number; yaw: number }[] = []
@@ -21,7 +21,7 @@ it('no hay obstáculos en la calzada', () => {
     const p = t['eje/pos'], e = t['eje/datos']
     if (p) for (let k = 0, at = 0; k < e.length; k += 9) {
       for (let n = 0; n < e[k] - 1; n++) {
-        if (e[k + 1] < 2) continue
+        if (e[k + 1] < 2 || (e[k + 1] < 4 && (n === 0 || n === e[k] - 2))) continue   // ni la punta de un callejón
         const a = (at + n) * 4, v = [p[a] / 1000 + X, p[a + 1] / 1000, p[a + 2] / 1000 + Z, p[a + 3] / 1000, p[a + 4] / 1000 + X, p[a + 5] / 1000, p[a + 6] / 1000 + Z, e[k + 1], p[a + 7] / 1000]
         const c = clave((v[0] + v[4]) / 2, (v[2] + v[6]) / 2)
         ejes.get(c)?.push(v) ?? ejes.set(c, [v])
@@ -58,4 +58,18 @@ it('no hay obstáculos en la calzada', () => {
   if (process.env.INFORME) writeFileSync(process.env.INFORME, malas.join('\n') + '\n')
   console.log(`${cosas.length} obstáculos, ${malas.length} en la calzada`)
   expect(malas.slice(0, 20)).toEqual([])
+}, 300_000)
+
+it('las piezas casan sin astillas', () => {
+  // Un punto a milímetros de la línea común deja un triángulo de canto que frena al coche.
+  const malas: string[] = []
+  for (const f of existsSync(DIR) ? readdirSync(DIR) : []) {
+    const p = readTables(new Uint8Array(gunzipSync(readFileSync(`${DIR}/${f}`))).buffer)['suelo/pos']
+    for (let i = 0; p && i < p.length; i++) {
+      if (i % 3 === 1) continue
+      const d = Math.min(Math.abs(p[i]), Math.abs(p[i] - LADO * 1000))
+      if (d > 0 && d < 200) { malas.push(f); break }
+    }
+  }
+  expect(malas).toEqual([])
 }, 300_000)

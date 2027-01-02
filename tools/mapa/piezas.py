@@ -94,6 +94,11 @@ def ground(x0, z0):
         rim = shapely.boundary(wide)
         clip = shapely.intersection(rim, box)
         edge = np.round(np.vstack([along(g, 3.0) for g in shapely.get_parts(clip) if g.geom_type == 'LineString' and g.length > .01] or [np.zeros((0, 2))]), 3)
+        # En la costura con la pieza vecina, exactamente en la línea: un milímetro deja una astilla que frena al coche.
+        for k, lines in ((0, (x0, x1)), (1, (z0, z1))):
+            for v in lines:
+                edge[np.abs(edge[:, k] - v) < .02, k] = v
+                edge = edge[(edge[:, k] == v) | (np.abs(edge[:, k] - v) > .3)]
         _, i = np.unique(np.round(edge * 20).astype(np.int64), axis=0, return_index=True)
         edge = edge[np.sort(i)]
     # Borde de la pieza: los mismos puntos en las dos vecinas.

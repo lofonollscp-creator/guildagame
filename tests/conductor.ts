@@ -98,8 +98,16 @@ export class MapaDePrueba {
 }
 
 /** Línea que sigue el coche: el carril derecho, o el centro si la calle es estrecha o de sentido único. */
-export function carril(r: Punto[]): { x: number; z: number; y: number; s: number; v: number }[] {
-  const lado = r.map((p) => (p.unico || p.rotonda ? 0 : Math.max(0, Math.min(p.medio / 2, p.medio - 1.15))))
+export function carril(r: Punto[], fino = false): { x: number; z: number; y: number; s: number; v: number }[] {
+  // En una esquina cerrada se abre hacia el centro, como haría cualquiera.
+  const radio = (i: number) => {
+    const a = r[Math.max(0, i - 2)], b = r[i], c = r[Math.min(r.length - 1, i + 2)]
+    const t = Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z))
+    return { radio: Math.hypot(c.x - a.x, c.z - a.z) / 2 / Math.max(Math.abs(t), 0.01), signo: Math.sign(t) }
+  }
+  // En una horquilla, por fuera.
+  const fuera = (i: number) => (fino ? -radio(i).signo * Math.max(0, r[i].medio - 1.5) * clamp((9 - radio(i).radio) / 4, 0, 1) : 0)
+  const lado = r.map((p, i) => (p.unico || p.rotonda ? 0 : Math.max(0, Math.min(p.medio / 2, p.medio - (fino ? 1.5 : 1.15))) * clamp((radio(i).radio - 7) / 8, 0, 1)) + fuera(i))
   const suave = lado.map((_, i) => { let a = 0, n = 0; for (let k = Math.max(0, i - 4); k <= Math.min(r.length - 1, i + 4); k++) { a += lado[k]; n++ } return a / n })
   const pts = r.map((p, i) => {
     const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1
@@ -115,20 +123,20 @@ export function carril(r: Punto[]): { x: number; z: number; y: number; s: number
   return pts
 }
 
-export interface Informe { km: number; minutos: number; llega: boolean; donde: string; saltos: { s: number; x: number; z: number; g: number }[]; desvio: number; faltan: string[] }
+export interface Informe { km: number; minutos: number; llega: boolean; donde: string; maniobras: number; saltos: { s: number; x: number; z: number; g: number }[]; desvio: number; faltan: string[] }
 
-/** Conduce la ruta entera por su carril y apunta golpes verticales, atascos y salidas. */
-export function conducir(r: Punto[], desde = 0, hasta = Infinity): Informe {
-  const c = carril(r)
+/** Conduce la ruta entera por su carril y apunta golpes verticales, atascos y salidas. `permitidas`: marchas atrás para salir de un mismo sitio. */
+export function conducir(r: Punto[], desde = 0, hasta = Infinity, permitidas = 0): Informe {
+  const fino = permitidas > 0, c = carril(r, fino)
   let i = Math.max(2, c.findIndex((p) => p.s >= desde))
   const fin = Math.min(c.length - 12, hasta === Infinity ? 1e9 : c.findIndex((p) => p.s >= hasta) < 0 ? 1e9 : c.findIndex((p) => p.s >= hasta))
   const a = c[i], b = c[i + 2], M = new MapaDePrueba(a.x, a.y, a.z, Math.atan2(-(b.z - a.z), b.x - a.x) - Math.PI / 2)
   const { S } = M, { car, input } = S
   input.analogPedals = input.analogSteer = true
   const saltos: Informe['saltos'] = []
-  let vy = 0, quieto = 0, desvio = 0, ultimo = -1e9
+  let maniobras = 0, aqui = 0, sitio = -1e9, atras = 0, giro = 0, vy = 0, quieto = 0, desvio = 0, ultimo = -1e9
   const s0 = a.s, t0 = S.time
-  const informe = (llega: boolean, donde = ''): Informe => ({ km: (c[i].s - s0) / 1000, minutos: (S.time - t0) / 60, llega, donde, saltos, desvio, faltan: [...M.faltan] })
+  const informe = (llega: boolean, donde = ''): Informe => ({ km: (c[i].s - s0) / 1000, minutos: (S.time - t0) / 60, llega, donde, maniobras, saltos, desvio, faltan: [...M.faltan] })
   while (i < fin) {
     if (Math.round(S.time / TICK) % 12 === 0) M.seguir()
     const t = car.body.translation(), x = t.x + M.ox, z = t.z + M.oz
@@ -136,7 +144,7 @@ export function conducir(r: Punto[], desde = 0, hasta = Infinity): Informe {
     const d = Math.hypot(c[i].x - x, c[i].z - z)
     desvio = Math.max(desvio, Math.min(d, 99))
     if (d > 12) return informe(false, `fuera de la ruta a ${d.toFixed(0)} m, en ${x.toFixed(0)},${z.toFixed(0)}`)
-    const v = car.speed, mira = 2.5 + Math.abs(v) * 0.55
+    const v = car.speed, mira = fino ? 2 + Math.abs(v) * 0.35 : 2.5 + Math.abs(v) * 0.55
     let k = i
     while (k < c.length - 1 && Math.hypot(c[k].x - x, c[k].z - z) < mira) k++
     const q = car.body.rotation(), yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x))
@@ -146,11 +154,21 @@ export function conducir(r: Punto[], desde = 0, hasta = Infinity): Informe {
     const want = Math.min(c[i].v, c[Math.min(c.length - 1, i + 1)].v)
     input.gas = v < want ? clamp((want - v) * 0.5, 0.15, 1) : 0
     input.brake = v > want + 0.7 ? clamp((v - want) * 0.25, 0, 1) : 0
+    if (atras > 0) {
+      atras -= TICK
+      input.gas = 0
+      input.brake = 0.6
+      input.steer = giro
+    }
     S.tick()
     const nv = car.body.linvel().y, g = Math.abs(nv - vy) / TICK / GRAVITY
     vy = nv
     if (S.time - t0 > 1.5 && g > 1.3 && c[i].s - ultimo > 8) { ultimo = c[i].s; saltos.push({ s: Math.round(c[i].s), x: Math.round(x), z: Math.round(z), g: +g.toFixed(1) }) }
     quieto = Math.abs(v) < 0.4 && S.time - t0 > 4 ? quieto + TICK : 0
+    if (quieto > 1 && atras <= 0 && permitidas > 0) {
+      if (Math.abs(c[i].s - sitio) > 12) { sitio = c[i].s; aqui = 0 }
+      if (aqui++ < permitidas) { maniobras++; atras = 1 + aqui * 0.3; giro = -Math.sign(input.steer || 1); quieto = 0 }
+    }
     if (quieto > 5) return informe(false, `atascado en ${x.toFixed(1)},${z.toFixed(1)} (km ${(c[i].s / 1000).toFixed(2)})`)
   }
   return informe(true)

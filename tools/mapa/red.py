@@ -278,6 +278,57 @@ def smooth(a, sigma, closed):
     return gaussian_filter1d(ext, sigma, axis=0, mode='nearest')[n:-n]
 
 
+def bends(p):
+    """Radio de cada punto de una línea de paso 1 m y cuánto gira en los 20 m que lo rodean."""
+    n = np.arange(len(p))
+    a, b = p[np.maximum(n - 3, 0)], p[np.minimum(n + 3, len(p) - 1)]
+    u, v = p - a, b - p
+    turn = np.abs(np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(1)))
+    turn[:3] = turn[-3:] = 0
+    radius = np.maximum(np.hypot(*(b - a).T) / 2, .1) / np.maximum(turn, 1e-3)
+    head = np.unwrap(np.arctan2(*np.gradient(p, axis=0).T[::-1]))
+    return radius, np.abs(head[np.minimum(n + 10, len(p) - 1)] - head[np.maximum(n - 10, 0)])
+
+
+def open_bends(p, closed):
+    """Abre las curvas que ningún coche puede tomar: las horquillas a 7 m de radio; las esquinas, a 4."""
+    if len(p) < 12 or closed:
+        return p
+    # Horquillas: los puntos demasiado cerca del centro de giro se apartan hasta el radio, como el bulbo de las de verdad.
+    for _ in range(2):
+        radius, turn = bends(p)
+        todo = np.flatnonzero((turn > 1.9) & (radius < 6.5))
+        for run in np.split(todo, np.flatnonzero(np.diff(todo) > 12) + 1) if len(todo) else []:
+            i = int(round(run.mean()))
+            if i < 12 or i > len(p) - 13:
+                continue
+            inward = (p[i - 10] + p[i + 10]) / 2 - p[i]
+            c = p[i] + inward / max(np.hypot(*inward), .1) * 7
+            j = np.arange(max(1, i - 26), min(len(p) - 1, i + 27))
+            v = p[j] - c
+            d = np.maximum(np.hypot(*v.T), .3)
+            q = p.copy()
+            q[j] = c + v * np.maximum(1, 7 / d)[:, None]
+            soft = gaussian_filter1d(q, 2.2, axis=0, mode='nearest')
+            w = np.zeros(len(p)); w[j] = 1
+            w = np.minimum(gaussian_filter1d(w, 3, mode='nearest'), np.minimum(np.arange(len(p)), np.arange(len(p))[::-1]) / 6).clip(0, 1)[:, None]
+            p = q * (1 - w) + soft * w
+    was = p.copy()
+    for _ in range(150):
+        radius, turn = bends(p)
+        tight = radius < 4.0
+        if not tight.any():
+            break
+        w = gaussian_filter1d(binary_dilation(tight, iterations=4).astype(float), 2, mode='nearest')
+        w[0] = w[-1] = 0
+        step = np.zeros_like(p)
+        step[1:-1] = (p[:-2] + p[2:]) / 2 - p[1:-1]
+        p = p + step * .9 * w[:, None]
+        off = p - was
+        p = was + off * np.minimum(1, 4 / np.maximum(np.hypot(*off.T), 1e-6))[:, None]
+    return p
+
+
 def main():
     restore()
     nodes, ways = load_osm()
@@ -336,6 +387,11 @@ def main():
                 target = np.array([q['x'][i] * (1 - f) + q['x'][i + 1] * f, q['z'][i] * (1 - f) + q['z'][i + 1] * f])
                 delta = target - fine[0 if end == 0 else -1]
                 fine = fine + delta * np.exp(-((s1 if end == 0 else L - s1) / 9) ** 2)[:, None]
+        fine = open_bends(fine, closed)
+        # Las horquillas llevan sobreancho: las ruedas de atrás cortan la curva.
+        radius, turn = bends(fine)
+        extra = gaussian_filter1d(np.where(turn > 1.9, np.clip((14 - radius) / 7, 0, 1) * 1.2, 0), 5, mode='nearest')
+        half = half + (np.minimum(extra, np.maximum(4 - half, 0)) if not closed else 0)
         # Muestras cada 4 m.
         dd = np.r_[0, np.cumsum(np.hypot(*np.diff(fine, axis=0).T))]
         n = max(2, int(round(dd[-1] / STEP)))
@@ -366,7 +422,7 @@ def earthworks(strokes):
         for run in np.split(on, np.flatnonzero(np.diff(on) > 1) + 1) if len(on) else []:
             if np.abs(T(t['x'][run], t['z'][run]) - t['y'][run]).max() < .5:
                 continue
-            m = 45
+            m = 45 if t['rango'] >= 5 else 20
             i0, i1 = int(t['x'][run].min() - X0 - m), int(t['x'][run].max() - X0 + m)
             j0, j1 = int(t['z'][run].min() - Z0 - m), int(t['z'][run].max() - Z0 + m)
             q = np.s_[j0:j1, i0:i1]
@@ -377,7 +433,7 @@ def earthworks(strokes):
             e = np.maximum(d.reshape(was.shape) - t['medio'][run][k].reshape(was.shape) - 1.5, 0)
             h = t['y'][run][k].reshape(was.shape) + H0
             new = np.clip(was, h - .67 * e, h + 1.1 * e)
-            # A los 45 m vuelve al terreno de siempre.
+            # A los 45 m (20 en las calles) vuelve al terreno de siempre.
             f = np.clip((m - d.reshape(was.shape)) / 10, 0, 1)
             G[q] = np.where(was > 1, new * f + was * (1 - f), was)
     G.flush()
@@ -424,11 +480,12 @@ def heights(strokes, where, info):
         refs = np.array([info[v]['tags'].get('ref', '') in STEADY for v in t['via']])
         pass_ = np.array([info[v]['tags'].get('ref', '') in PASSES for v in t['via']])
         minor = ~(refs | pass_) & (t['rango'] >= 5)   # las demás comarcales, hasta un 16 %
-        refs |= pass_ | minor
+        street = ~(refs | pass_) & (t['rango'] < 5) & (t['rango'] >= 2)   # calles y pistas, hasta un 20 %
+        refs |= pass_ | minor | street
         t['obra'] = np.zeros(n, bool)
         if refs.any():
-            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > np.where(minor, .16, np.where(pass_, .135, .085))) & refs & ~pad
-            t['obra'] = binary_dilation(steep, iterations=9) & refs
+            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > np.select([street, minor, pass_], [.2, .16, .135], .085)) & refs & ~pad
+            t['obra'] = binary_dilation(steep, iterations=9 if t['rango'] >= 5 else 6) & refs
         for w in works:
             q = np.array(w['puntos'])
             d = np.hypot(t['x'][:, None] - q[:, 0], t['z'][:, None] - q[:, 1])
@@ -484,7 +541,7 @@ def heights(strokes, where, info):
                 d = np.array([q['x'][c + 1] - q['x'][c - 1], q['z'][c + 1] - q['z'][c - 1]])
                 f = float(np.clip(((t['x'][j] - q['x'][c - 1]) * d[0] + (t['z'][j] - q['z'][c - 1]) * d[1]) / max(d @ d, 1e-9), 0, 1)) * 2 + c - 1
                 off = np.hypot(np.interp(f, np.arange(len(q['x'])), q['x']) - t['x'][j], np.interp(f, np.arange(len(q['z'])), q['z']) - t['z'][j])
-                if off > q['medio'][c] + 1.6 or i > n - 3:
+                if off > q['medio'][c] + (1.6 if q['rango'] >= 5 else 1) or i > n - 3:
                     break
                 ties.append((link[0], f, k, float(j)))
     ties = np.array(ties)
@@ -519,6 +576,31 @@ def heights(strokes, where, info):
 
 
 
+def sink(strokes, k, u, depth):
+    """Hunde un paso inferior para que quepa un coche, con rampas del 7 % de más, y con él las calles que salen de ahí."""
+    def lower(t, v, by):
+        d = np.abs(np.arange(len(t['x'])) - v) * t['paso']
+        f = by * (1 - smooth_step(0, 1, np.maximum(d - 7, 0) / (by / .05)))
+        return f
+
+    t = strokes[k]
+    f = lower(t, u, depth)
+    ends = np.minimum(np.arange(len(f)), np.arange(len(f))[::-1]) * t['paso']
+    f = f * np.minimum(1, ends / 14)
+    t['y'] = t['y'] - f
+    t['obra'] |= f > .05
+    for o in strokes:
+        for end, link in enumerate(o['enganche']):
+            if link and link[0] == k and o is not t:
+                by = float(np.interp(link[1], np.arange(len(f)), f))
+                if by > .03:
+                    g = lower(o, 0 if end == 0 else len(o['x']) - 1, by) * np.minimum(1, np.arange(len(o['x']))[::1 if end else -1] / 3)
+                    o['y'] = o['y'] - g
+                    o['obra'] |= g > .05
+                    o['pendiente'] = np.gradient(o['y'], o['paso'])
+    t['pendiente'] = np.gradient(t['y'], t['paso'])
+
+
 def crossings(strokes, where):
     """Cruces a distinto nivel: la de arriba pasa en puente, diga lo que diga el mapa."""
     lines = [shapely.LineString(np.column_stack([t['x'], t['z']])) for t in strokes]
@@ -548,14 +630,16 @@ def crossings(strokes, where):
                 continue
             up, uu, dn, ud = (a, ua, b, ub) if ya > yb else (b, ub, a, ua)
             t, l = strokes[up], strokes[dn]
-            if l['tunel'][int(ud)] or t['puente'][int(uu)]:
+            if l['tunel'][int(ud)]:
                 pass
             else:
                 dt, dl = (strokes[k]['rumbo'][int(u)] for k, u in ((up, uu), (dn, ud)))
                 reach = (l['medio'][int(ud)] + 1.5) / max(.35, abs(np.sin(dt - dl))) + t['medio'][int(uu)] * .3
                 t['puente'][max(0, int(np.floor(uu - reach / t['paso']))):int(np.ceil(uu + reach / t['paso'])) + 1] = True
-                made += 1
+                made += 1   # también alarga el que ya estaba, si su estribo pisaba la de abajo
             low += abs(ya - yb) < 3.5
+            if abs(ya - yb) < 4.3 and strokes[dn]['rango'] < 5:
+                sink(strokes, dn, ud, 4.3 - abs(ya - yb))
     print('cruces a distinto nivel: puentes añadidos', made, '; con menos de 3,5 m de altura', low)
 
 
