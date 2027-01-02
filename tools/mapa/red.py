@@ -85,6 +85,8 @@ def half_width(t, cls, country, measured):
         line = lanes * 1.7 if DRIVE[cls] >= 6 else 0
     elif lanes == 1 and DRIVE[cls] <= 5:
         w = min(w, 3.8)
+    if DRIVE[cls] >= 7 and not one and t.get('ref', '').startswith('N') and measured and measured < 6:
+        measured = 6.6   # BD TOPO pone 5 m en la variante de Saint-Béat: no es una medida
     given = number(t.get('width')) or measured
     if given and 2.4 <= given <= 16 and abs(given - w) < 4:
         extra = .8 if DRIVE[cls] >= 6 and number(t.get('width')) is None else 0
@@ -421,10 +423,11 @@ def heights(strokes, where, info):
         # Carretera nacional con rampas imposibles: el relieve es anterior a ella. Se libera y se hace obra.
         refs = np.array([info[v]['tags'].get('ref', '') in STEADY for v in t['via']])
         pass_ = np.array([info[v]['tags'].get('ref', '') in PASSES for v in t['via']])
-        refs |= pass_
+        minor = ~(refs | pass_) & (t['rango'] >= 5)   # las demás comarcales, hasta un 16 %
+        refs |= pass_ | minor
         t['obra'] = np.zeros(n, bool)
         if refs.any():
-            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > np.where(pass_, .135, .085)) & refs & ~pad
+            steep = (np.abs(np.gradient(gaussian_filter1d(y0[a:a + n], 1.5, mode='nearest'), t['paso'])) > np.where(minor, .16, np.where(pass_, .135, .085))) & refs & ~pad
             t['obra'] = binary_dilation(steep, iterations=9) & refs
         for w in works:
             q = np.array(w['puntos'])
@@ -471,8 +474,8 @@ def heights(strokes, where, info):
             if link is None or strokes[link[0]]['rango'] < t['rango'] or n < 5:
                 continue
             q, m = strokes[link[0]], int(link[1])
-            near = np.arange(max(0, m - 6), min(len(q['x']), m + 8))
-            for i in range(1, 4):
+            near = np.arange(max(0, m - 8), min(len(q['x']), m + 10))
+            for i in range(1, 7):
                 j = i if end == 0 else n - 1 - i
                 e = np.hypot(q['x'][near] - t['x'][j], q['z'][near] - t['z'][j])
                 c = int(near[e.argmin()])
@@ -481,7 +484,7 @@ def heights(strokes, where, info):
                 d = np.array([q['x'][c + 1] - q['x'][c - 1], q['z'][c + 1] - q['z'][c - 1]])
                 f = float(np.clip(((t['x'][j] - q['x'][c - 1]) * d[0] + (t['z'][j] - q['z'][c - 1]) * d[1]) / max(d @ d, 1e-9), 0, 1)) * 2 + c - 1
                 off = np.hypot(np.interp(f, np.arange(len(q['x'])), q['x']) - t['x'][j], np.interp(f, np.arange(len(q['z'])), q['z']) - t['z'][j])
-                if off > q['medio'][c] + .6:
+                if off > q['medio'][c] + 1.6 or i > n - 3:
                     break
                 ties.append((link[0], f, k, float(j)))
     ties = np.array(ties)

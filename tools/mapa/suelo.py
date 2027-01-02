@@ -86,7 +86,7 @@ class Roads:
                 w = gate[q] * np.maximum(1 - d / (half + REACH), 0) ** 2 / (.02 + (d / half) ** 4)
                 W[q] += w; H[q] += w * h
                 D[q] = np.minimum(D[q], d - half)
-                after[q] = np.minimum(after[q], np.clip((d - half + .3) / 3, 0, 1) ** 2)
+                after[q] = np.minimum(after[q], np.clip((d - half) / 4, 0, 1) ** 2)
             gate = after
         W = np.where(W > 1e-9, W, 0)   # en el límite del alcance el cociente no tendría precisión
         return np.where(W > 0, H / np.maximum(W, 1e-9), 0), W, D
@@ -114,13 +114,23 @@ def suelo(x, z):
         q = np.flatnonzero(key == k)
         h, w, d = R.height(x[q], z[q])
         e = np.maximum(d - .5, 0)
-        # El talud sale del borde del asfalto: baja 35° y sube 45° como mucho.
-        shaped = np.clip(t[q], h - .05 - .7 * e, h - .03 + 1.0 * e)
+        # El talud sale del borde del asfalto: baja 35° y sube 65° como mucho, lo que deja ver los muros de contención.
+        # En un cruce, la esquina redondeada también es calzada: los primeros 2,5 m casi no tienen caída.
+        flat = np.where(corner(x[q], z[q]) & (e > 0), np.minimum(e, 2.5), 0)
+        shaped = np.clip(t[q], h - .05 - .7 * (e - flat) - .1 * flat, h - .03 + 2.2 * (e - flat) + .1 * flat)
         out[q] = np.where(w > 0, np.where(d <= 0, h, shaped), t[q])
         hb, wb, db = R.height(x[q], z[q], (1,))
         # El arranque del puente comparte borde con la calzada de tierra: ese borde no baja.
         under = (wb > 0) & (db < .6) & (d > .03)
         out[q] = np.where(under, np.minimum(out[q], hb - DECK), out[q]) if under.any() else out[q]
+    return out
+
+
+def corner(x, z):
+    """Puntos dentro de la zona de un cruce."""
+    out = np.zeros(len(x), bool)
+    for a, b, r in junctions((x.min(), z.min(), x.max(), z.max())):
+        out |= (x - a) ** 2 + (z - b) ** 2 < r * r
     return out
 
 

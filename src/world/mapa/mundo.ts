@@ -6,7 +6,7 @@ import { construir as senales, postes, soltar as soltarSenales, SignSheets } fro
 import type * as THREE from 'three'
 
 /** Salida por defecto: la frontera, hacia Aran. */
-const SALIDA = { x: 30, z: 60, rumbo: -1.3 }
+const SALIDA = { x: -21, z: 38.8, rumbo: -2.08 }   // Pont de Rei, hacia Les
 
 /** El mapa real: N125/N-230, C-28, Luchon y los pueblos del valle. */
 export async function mapaReal(q: URLSearchParams, progress: (done: number, total: number) => void): Promise<World> {
