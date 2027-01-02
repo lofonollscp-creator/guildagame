@@ -7,13 +7,14 @@ import { Simulation, TICK } from './core/simulation'
 import './style.css'
 import { DebugPanel } from './ui/debugPanel'
 import { Hud } from './ui/hud'
+import { MapScreen } from './ui/mapScreen'
 import { loadSpec } from './vehicle/spec'
+import type { Pose } from './vehicle/vehicle'
 import { CameraRig } from './view/cameras'
 import { buildExterior } from './view/carExterior'
 import { Interior } from './view/interior'
 import { RearMirror } from './view/mirror'
 import { Environment } from './world/sky'
-import { pointAt } from './world/track'
 import { loadWorld } from './world/worlds'
 
 document.title = config.name
@@ -25,7 +26,7 @@ const hud = new Hud(ui, config.name, query)
 async function start() {
   // Deja pintar el aviso de carga antes del trabajo pesado.
   await new Promise((r) => setTimeout(r, 30))
-  const [world] = await Promise.all([loadWorld(query), RAPIER.init()])
+  const [world] = await Promise.all([loadWorld(query, (a, b) => hud.progress(a, b)), RAPIER.init()])
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.AgXToneMapping
@@ -74,26 +75,50 @@ async function start() {
 
   const m4 = new THREE.Matrix4(), cq = new THREE.Quaternion(), cv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1)
   const fwd = new THREE.Vector3()
-  let paused = true, started = false, lights = false
+  let paused = true, started = false, lights = false, travelling = false
   let signal: -1 | 0 | 1 = 0, signalTurned = false
   const setPaused = (p: boolean) => {
     paused = p
     if (started) hud.showPause(p)
     if (p && document.pointerLockElement) document.exitPointerLock()
   }
-  /** Vuelve al carril derecho en el punto más cercano, en el sentido en que iba el coche. */
-  const recolocate = (at?: number) => {
-    const p = car.body.translation()
-    const near = at === undefined ? world.index.nearest(p.x, p.z, 400)?.point ?? world.road.points[0] : pointAt(world.road, at)
-    const nose = fwd.set(0, 0, -1).applyQuaternion(cq.copy(car.body.rotation()))
-    const along = nose.x * Math.cos(near.heading) - nose.z * Math.sin(near.heading)
-    car.reset(world.lane(near, at === undefined && along < 0))
+  const noseHeading = () => {
+    fwd.set(0, 0, -1).applyQuaternion(cq.copy(car.body.rotation()))
+    return Math.atan2(-fwd.z, fwd.x)
+  }
+  const place = (pose: Pose) => {
+    car.reset(pose)
     driver.reset()
     input.centre()
     rig.snap()
     copyPose(prev)
     copyPose(cur)
   }
+  /** Vuelve al carril derecho en el punto más cercano, en el sentido en que iba el coche. */
+  const recolocate = () => {
+    const p = car.body.translation(), pose = world.recolocate(p.x, p.z, noseHeading())
+    if (pose) place(pose)
+  }
+  /** Lleva el coche a otro punto del mapa. */
+  const travel = async (x: number, z: number, rumbo: number) => {
+    if (!world.map || travelling) return
+    travelling = true
+    hud.showTravel(true)
+    try {
+      place(await world.map.travel(x, z, rumbo, (a, b) => hud.progress(a, b)))
+    } catch (e) {
+      console.error(e)
+    } finally {
+      travelling = false
+      hud.showTravel(false)
+      if (started) setPaused(false)
+    }
+  }
+  const mapScreen = new MapScreen(ui, (x, z, rumbo) => void travel(x, z, rumbo), (open) => {
+    if (open) { beforeMap = paused; paused = true } else if (!travelling) paused = beforeMap
+  })
+  let beforeMap = false
+  if (world.map) await mapScreen.load()
 
   const actions: Partial<Record<Action, () => void>> = {
     gearUp: () => car.gearbox.automatic || car.gearbox.shift(1, car.speed),
@@ -117,6 +142,8 @@ async function start() {
   }
   const input = new InputManager(canvas, (a) => {
     if (a === 'debug') panel.toggle()
+    else if (a === 'map') { if (started && !travelling) mapScreen.toggle() }
+    else if (mapScreen.open || travelling) return
     else if (a === 'pause') {
       // Algunos navegadores envían Esc además de soltar el ratón: no debe reanudar lo que acaba de pausar.
       if (!started) begin()
@@ -140,11 +167,11 @@ async function start() {
   document.addEventListener('pointerlockchange', () => {
     const now = document.pointerLockElement === canvas
     // Con el ratón capturado, el navegador se queda con Esc: salir de la captura es pausar.
-    if (wasLocked && !now && !paused && !panel.open) setPaused(true)
+    if (wasLocked && !now && !paused && !panel.open && !mapScreen.open) setPaused(true)
     if (wasLocked && !now) unlockedAt = performance.now()
     wasLocked = now
   })
-  addEventListener('blur', () => { if (started && !paused) setPaused(true) })
+  addEventListener('blur', () => { if (started && !paused && !travelling) setPaused(true) })
   addEventListener('keydown', (e) => { if (e.code === 'F3' && document.pointerLockElement) document.exitPointerLock() })
 
   const resize = () => {
@@ -186,6 +213,7 @@ async function start() {
     return String(g.gear)
   }
 
+  let ticks = 0
   const tick = () => {
     const swap = prev
     prev = cur
@@ -198,11 +226,26 @@ async function start() {
       if (turned > 0.45) signalTurned = true
       else if (signalTurned && turned < 0.1) signal = 0
     }
-    if (car.body.translation().y < -40) recolocate()
+    if (++ticks % 30 === 0) {
+      const p = car.body.translation()
+      if (world.lost(p.x, p.y, p.z)) recolocate()
+    }
   }
 
   let acc = 0, last = performance.now() / 1000, fps = 60, worst = 0, worstShown = 0, worstAt = 0
   let odo = '', calls = 0, triangles = 0
+
+  const vel = new THREE.Vector3()
+  /** El mapa se carga alrededor del coche y, de vez en cuando, cambia el origen de coordenadas. */
+  const follow = () => {
+    if (!world.map) return
+    const v = car.body.linvel(), t = car.body.translation()
+    const d = world.map.follow(vel.set(t.x, t.y, t.z), v.x, v.z)
+    if (!d) return
+    car.shift(d.x, d.z)
+    for (const s of [prev, cur]) { s.p.x += d.x; s.p.z += d.z }
+    rig.shift(d.x, d.z)
+  }
 
   const draw = (dt: number, now: number, alpha: number) => {
     carRoot.position.lerpVectors(prev.p, cur.p, alpha)
@@ -259,7 +302,8 @@ async function start() {
     const dt = Math.min(now - last, 0.25)
     last = now
     input.poll(sim.input, dt, now)
-    if (!paused) {
+    if (!travelling) follow()
+    if (!paused && !travelling) {
       // Si el equipo no llega, el juego va más lento en vez de dar saltos.
       acc = Math.min(acc + dt, TICK * 6)
       while (acc >= TICK) {
@@ -268,6 +312,7 @@ async function start() {
       }
     }
     draw(paused ? 0 : dt, now, acc / TICK)
+    if (world.map) mapScreen.update(world.map.absolute(carRoot.position.x, carRoot.position.z), Math.atan2(-fwd.z, fwd.x))
     fps += (1 / Math.max(dt, 0.001) - fps) * 0.05
     worst = Math.max(worst, dt * 1000)
     if (now > worstAt) { worstShown = worst; worst = 0; worstAt = now + 1 }
@@ -276,10 +321,11 @@ async function start() {
       panel.update(now, {
         fps, worstMs: worstShown, calls, triangles, mirrorMs: mirror.cost, mirrorCalls: mirror.calls,
         mirrorOn: mirror.enabled && rig.view === 'interior', gear: `${gearName()} (${car.gearbox.automatic ? 'A' : 'M'})`,
-        trackS: world.index.nearest(p.x, p.z, 400)?.point.s ?? 0,
+        trackS: world.along(p.x, p.z),
       })
     }
   }
+  for (let i = 0; i < 12; i++) follow()
   renderer.compile(scene, rig.camera)
   renderer.setAnimationLoop(frame)
   hud.ready()
@@ -288,10 +334,10 @@ async function start() {
   if (query.has('prueba')) {
     Object.assign(window, {
       __juego: {
-        scene, car, sim, driver, world, rig, mirror, recolocate, applyView,
+        scene, car, sim, driver, world, rig, mirror, recolocate, applyView, travel, follow, mapScreen, hud,
         /** Avanza la física sin dibujar, con la entrada que haya en ese momento. */
         advance: (seconds: number) => {
-          for (let i = Math.round(seconds / TICK); i > 0; i--) { input.poll(sim.input, TICK, performance.now() / 1000); tick() }
+          for (let i = Math.round(seconds / TICK); i > 0; i--) { input.poll(sim.input, TICK, performance.now() / 1000); follow(); tick() }
         },
         stats: () => ({ calls, triangles, fps, mirrorMs: mirror.cost, mirrorCalls: mirror.calls }),
       },

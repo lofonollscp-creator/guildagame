@@ -97,7 +97,7 @@ export class InputManager {
       if (lx || ly) this.onLook(-lx * dt * 2.4, -ly * dt * 1.6)
     }
     const edge = (i: number, a: Action) => { if (b[i].pressed && !this.padWas[i]) this.on(a) }
-    edge(1, 'reset'); edge(4, 'gearDown'); edge(5, 'gearUp')
+    edge(1, 'reset'); edge(8, 'map'); edge(4, 'gearDown'); edge(5, 'gearUp')
     edge(12, 'lights'); edge(14, 'signalLeft'); edge(15, 'signalRight')
     const y = this.y.update(b[3].pressed, now), s = this.start.update(b[9].pressed, now)
     if (y) this.on(y === 'tap' ? 'camera' : 'cruise')

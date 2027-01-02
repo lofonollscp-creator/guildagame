@@ -24,7 +24,7 @@ export class CameraRig {
   private fwd = new THREE.Vector3()
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.08, 12000)
+    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.1, 40000)
   }
 
   toggle(): void { this.set(this.view === 'interior' ? 'seguimiento' : 'interior') }
@@ -36,6 +36,12 @@ export class CameraRig {
   snap(): void {
     this.fresh = true
     this.lookYaw = this.lookPitch = 0
+  }
+
+  /** Cambio de origen del mapa. */
+  shift(dx: number, dz: number): void {
+    this.chasePos.x += dx
+    this.chasePos.z += dz
   }
 
   look(dx: number, dy: number): void {

@@ -7,7 +7,7 @@ export class RearMirror {
   /** Milisegundos de CPU del último dibujado. */
   cost = 0
   calls = 0
-  private camera = new THREE.PerspectiveCamera(13, 440 / 120, 0.5, 7000)
+  private camera = new THREE.PerspectiveCamera(13, 440 / 120, 0.5, 20000)
   private frame = 0
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, car: THREE.Object3D): void {

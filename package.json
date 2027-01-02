@@ -18,8 +18,9 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:rutas": "RUTA=todas vitest run tests/mapa.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "test:e2e": "node tests/e2e/drive.mjs && node tests/e2e/place.mjs"
+    "test:e2e": "node tests/e2e/drive.mjs && node tests/e2e/mapa.mjs"
   }
 }

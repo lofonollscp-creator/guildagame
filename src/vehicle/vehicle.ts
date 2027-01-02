@@ -147,6 +147,14 @@ export class Vehicle {
     }
   }
 
+  /** Traslada el coche sin que lo note: cambio de origen del mapa. */
+  shift(dx: number, dz: number): void {
+    const t = this.body.translation()
+    this.body.setTranslation({ x: t.x + dx, y: t.y, z: t.z + dz }, true)
+    this.lastCom.x += dx
+    this.lastCom.z += dz
+  }
+
   reset(pose: Pose): void {
     const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), pose.yaw)
     if (pose.pitch) q.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pose.pitch))

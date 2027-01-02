@@ -1,0 +1,59 @@
+# Mapa completo: decisiones
+
+732 km² entre Gourdan-Polignan, Luchon, Vielha y Baqueira, a escala 1:1. Toda la red por la que puede pasar un coche es conducible.
+
+## Cómo está hecho
+
+- **Piezas de 512 m.** El juego carga las que hay a 1 km del coche y suelta las de atrás. Más lejos, trozos de 2 km sin
+  detalle y un fondo único hasta 30 km.
+- **Origen móvil.** Cada 1,1 km el origen se cambia al coche: a 30 km de distancia los números no tendrían precisión.
+- **La red manda.** Cada carretera se ajusta a la calzada que se ve en la ortofoto, toma la altura del relieve y se suaviza
+  junto con todas las que cruza, para que en los cruces coincidan. El terreno se cose a su borde.
+- **Lo que se ve y lo que se pisa son la misma malla.**
+
+| Dato | Francia | Aran |
+|---|---|---|
+| Relieve | LiDAR HD 1 m; donde toma copas o tejados por suelo, RGE ALTI | MDT de 2 m |
+| Color | BD ORTHO | Ortofoto ICGC |
+| Árboles | Uno por copa medida | Por cubiertas del suelo y tono de la foto |
+| Edificios | BD TOPO y OpenStreetMap | Catastro y OpenStreetMap |
+| Carreteras, señales, mobiliario | OpenStreetMap | OpenStreetMap |
+
+## Supuestos
+
+Donde el dato no existe se aplica una regla, siempre la misma:
+
+- **Anchos** de calzada sin dato: por tipo de vía (`WIDTH`, en `red.py`).
+- **Variante de Saint-Béat (N 125):** es posterior al vuelo LiDAR. Su perfil es inventado, con un 7 % como mucho
+  (`data/obras.json`). Lo mismo, en corto, donde una nacional salía con más del 8,5 %.
+- **Marcas viales:** por tipo de vía, ancho, cruces y visibilidad. No están leídas de la foto.
+- **Señales:** ver abajo.
+- **Biondas** donde el terreno cae más de 2 m junto al borde o hay agua; **pretiles** de puente, de piedra o metálicos al azar.
+- **Farolas** cada 30 m en calles iluminadas o de casco urbano; **coches aparcados** en uno de cada tres huecos.
+- **Aceras** en casco urbano, en calles de más de 4,4 m.
+- **Plantas de las casas de Aran:** las del Catastro donde respondió a tiempo; en el resto, por número de viviendas o dos plantas.
+  Tejados de pizarra a unos 45°. Campanarios, aproximados. Los de Francia salen del LiDAR.
+- **Fachadas:** materiales, huecos y colores por zona y uso. La huella y la altura son dato.
+- **Especie** de los árboles: frondosa o conífera según las cubiertas del suelo.
+
+## Señales
+
+6.883 postes y balizas. Por origen: 2.728 de OpenStreetMap, 253 de BD TOPO y 3.902 supuestas.
+
+- Una **supuesta** es la que el reglamento pide en ese sitio: el final de población, el ceda de una glorieta, los paneles de
+  una curva. No consta que exista allí.
+- **Francia:** IISR, leída en sus PDF: gama, altura, distancia al borde y preaviso.
+- **Aran:** Norma 8.1-IC. El BOE no respondió: los tamaños, las alturas y los colores de las carreteras C- y LV- están **sin contrastar**.
+- Los destinos salen de OpenStreetMap; si faltan, del camino más corto por la red con su distancia real. Son aproximadas las
+  distancias a sitios de fuera del mapa: Toulouse, Saint-Gaudens, Arreau, Aspet y Mauléon-Barousse.
+- Unas 290 no se pusieron por falta de sitio. Los semáforos están siempre en verde.
+
+## Comprobación
+
+- `tests/mapa.test.ts` conduce las cinco rutas principales en los dos sentidos, con la física del juego y sin gráficos.
+- `tools/mapa/revisar.py` compara lo que pisa el coche con la rasante y lista escalones y pendientes raras.
+- `npm run test:e2e` carga el juego, viaja a tres sitios y guarda capturas.
+
+## Fuera
+
+Sonido, noche y tráfico. Fotos de calle como textura: los almacenes de imágenes libres no respondieron desde el entorno.
